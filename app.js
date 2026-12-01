@@ -163,7 +163,7 @@ const girlIdleFrames = Array.from({ length: 9 }, (_, index) => {
 });
 const girlWalkFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
-  image.src = `assets/frames/girl/walk-${index}.png`;
+  image.src = `assets/frames/girl/walk-right-${index}.png`;
   return image;
 });
 // Mintwave keeps a separate still as a loading fallback and picker portrait.
@@ -368,11 +368,11 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const pixelScale = height / 256;
     ctx.drawImage(image, 19, 0, 210, 256, -109 * pixelScale, 4 * scale - height, 210 * pixelScale, height);
   } else {
-    // Shared bounds for all idle and walk frames, centered on the original
-    // canvas and anchored at the feet.
+    // Rosewave's shared idle/walk bounds include the top of her new walk
+    // frames while preserving her height, canvas center and floor baseline.
     const height = 16.5 * scale;
-    const pixelScale = height / 250;
-    ctx.drawImage(image, 44, 2, 154, 250, -84 * pixelScale, 4 * scale - height, 154 * pixelScale, height);
+    const pixelScale = height / 252;
+    ctx.drawImage(image, 44, 0, 154, 252, -84 * pixelScale, 4 * scale - height, 154 * pixelScale, height);
   }
   ctx.restore();
 }

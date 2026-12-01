@@ -317,7 +317,7 @@ test('Girl idle uses all nine supplied frames in order', () => {
     for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'girl', {time: i * GIRL_IDLE_FRAME_MS, facing: -1});`);
   for (let i = 0; i < 10; i++) {
     assert.equal(calls[i][0].src, `assets/frames/girl/idle-${i % 9}.png`);
-    assert.deepEqual(Array.from(calls[i].slice(1, 5)), [44, 2, 154, 250]);
+    assert.deepEqual(Array.from(calls[i].slice(1, 5)), [44, 0, 154, 252]);
     assert.deepEqual(Array.from(calls[i].slice(5)), Array.from(calls[0].slice(5)));
     assert.deepEqual(Array.from(scales[i]), [1, 1]);
   }
@@ -374,18 +374,27 @@ test('Boy walk uses all nine supplied east-facing frames and mirrors west', () =
   assert.deepEqual(Array.from(scales[11]), [1, 1]);
 });
 
-test('Girl walk uses all nine supplied east-facing frames and mirrors west', () => {
+test('Rosewave uses the nine new right walk frames in order and mirrors west', () => {
   const {run, sandbox} = loadApp();
-  const hashes = new Set();
+  const hashes = [
+    '3a0c1d5a51eff7a9e97f480b6ba8d1cb252e1345fb98204dd4cd7c1efb388d90',
+    '906e05b6cc675c04f372266cb873f06672569ab0a7a2ad1427fa36a573aaab8c',
+    'dd41be44a2c7cb4361aa0db920cc45cad4c4fb1637a70ac240b9375fdcf05267',
+    '9f43b1bafb362e234b2b02927eb1ec7eb999c45377d1704abd58646902c12003',
+    'e0f631249b2a417fac545f3fc0f0dc651d0ff977c7ce46f79492466b0e4253aa',
+    'e2352e14441f229f0c830fdcc149bec1c3f2ee92305bdd31858bf84a2fcc0dda',
+    'f062839a4935c0fded5620e3c46ed2d2676df4458efc7b14afd6456bac3002e8',
+    '8d0288434db13c2c3e3c3b4003401bbfc19c9a84e6e89ad173a406d4220e5b17',
+    '5f1782950a85c60c9328fa6b3a971a3cd0f776b1502ebba743bb81690340fec7',
+  ];
   for (let i = 0; i < 9; i++) {
-    const png = fs.readFileSync(`assets/frames/girl/walk-${i}.png`);
+    const png = fs.readFileSync(`assets/frames/girl/walk-right-${i}.png`);
     assert.equal(png.readUInt32BE(16), 256);
     assert.equal(png.readUInt32BE(20), 256);
     assert.equal(png[25], 6);
-    assert.equal(run(`girlWalkFrames[${i}].src`), `assets/frames/girl/walk-${i}.png`);
-    hashes.add(require('node:crypto').createHash('sha256').update(png).digest('hex'));
+    assert.equal(run(`girlWalkFrames[${i}].src`), `assets/frames/girl/walk-right-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
   }
-  assert.equal(hashes.size, 9);
   const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
   run(`girlIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     girlWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
@@ -394,11 +403,13 @@ test('Girl walk uses all nine supplied east-facing frames and mirrors west', () 
     drawPixelSprite(recorder, 'girl', {time: 4 * GIRL_WALK_FRAME_MS, moving: true, facing: -1});
     drawPixelSprite(recorder, 'girl', {time: 0, moving: false, facing: -1});`);
   for (let i = 0; i < 10; i++) {
-    assert.equal(draws[i][0].src, `assets/frames/girl/walk-${i % 9}.png`);
+    assert.equal(draws[i][0].src, `assets/frames/girl/walk-right-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1, 5)), [44, 0, 154, 252]);
     assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[0].slice(1)));
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 4 * 2.5) < 1e-9);
     assert.deepEqual(Array.from(scales[i]), [1, 1]);
   }
-  assert.equal(draws[10][0].src, 'assets/frames/girl/walk-4.png');
+  assert.equal(draws[10][0].src, 'assets/frames/girl/walk-right-4.png');
   assert.deepEqual(Array.from(scales[10]), [-1, 1]);
   assert.equal(draws[11][0].src, 'assets/frames/girl/idle-0.png');
   assert.deepEqual(Array.from(scales[11]), [1, 1]);
@@ -448,7 +459,7 @@ test('room sprites share a foot baseline with Nightwave shorter than both girls 
     drawPixelSprite(recorder, 'mintwave', {scale: 10});
     drawPixelSprite(recorder, 'starwave', {scale: 10});`);
   const [boy, girl, mint, star] = calls;
-  assert.deepEqual(Array.from(girl.slice(1, 5)), [44, 2, 154, 250]);
+  assert.deepEqual(Array.from(girl.slice(1, 5)), [44, 0, 154, 252]);
   assert.equal(girl[6] + girl[8], boy[6] + boy[8]);
   assert.equal(boy[6] + boy[8], mint[6] + mint[8]);
   assert.equal(boy[6] + boy[8], star[6] + star[8]);
