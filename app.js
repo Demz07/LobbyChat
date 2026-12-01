@@ -172,9 +172,10 @@ const mintwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/mintwave/idle-${index}.png`;
   return image;
 });
+// The supplied right-facing walk is mirrored only until left-facing frames arrive.
 const mintwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
-  image.src = `assets/frames/mintwave/walk-${index}.png`;
+  image.src = `assets/frames/mintwave/walk-right-${index}.png`;
   return image;
 });
 // Starwave keeps a separate still as a loading fallback and picker portrait.
