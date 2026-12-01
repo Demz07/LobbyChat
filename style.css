@@ -28,7 +28,6 @@ body {
   justify-content: center;
 }
 
-/* Placeholder when popped out into Floating PiP */
 #pip-placeholder {
   display: none;
   background: #fff;
@@ -66,17 +65,15 @@ body {
   z-index: 100;
 }
 
-/* Desktop Floating Overlay */
 @media (min-width: 600px) {
   #pixel-window {
     width: 390px;
-    height: 580px;
+    height: 590px;
     right: 30px;
     bottom: 30px;
   }
 }
 
-/* Mobile Full Screen */
 @media (max-width: 599px) {
   #pixel-window {
     top: 0 !important;
@@ -197,12 +194,12 @@ header:active {
 #menu-screen {
   flex: 1;
   background: #ffffff;
-  padding: 18px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 11px;
   text-align: center;
   overflow-y: auto;
 }
@@ -222,6 +219,27 @@ header:active {
   align-items: center;
   gap: 8px;
   width: 100%;
+}
+
+.skin-selector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+.skin-selector .btn-pixel {
+  width: 34px;
+  padding: 6px;
+  font-size: 11px;
+}
+.skin-label {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 700;
+  background: #fff;
+  border: 2px solid #111;
+  padding: 5px;
 }
 
 .input-pixel {
@@ -274,6 +292,7 @@ header:active {
   display: none;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
 }
 
 #canvas-wrap {
@@ -311,12 +330,40 @@ canvas#lobbyCanvas {
   }
 }
 
+/* EMOTE POPUP TRAY */
+#emote-tray {
+  display: none;
+  background: #f8fafc;
+  border-top: 3px solid #111;
+  padding: 6px;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#emote-tray.open {
+  display: flex;
+}
+.emote-btn {
+  font-size: 8px;
+  padding: 5px 7px;
+  background: #fff;
+}
+.emote-btn.active-emote {
+  background: #ffcc00;
+}
+
 footer {
   padding: 6px;
   background: #f0f0f0;
   border-top: 4px solid #111;
   display: flex;
-  gap: 6px;
+  gap: 5px;
+}
+
+#emoteToggleBtn {
+  width: 32px;
+  font-size: 13px;
+  padding: 2px;
 }
 
 #chat-input {

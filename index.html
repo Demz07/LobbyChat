@@ -69,10 +69,11 @@
           <div class="menu-title">SETUP CHARACTER</div>
 
           <div class="avatar-box">
-            <canvas id="previewCanvas" width="60" height="60"></canvas>
-            <div class="btn-row">
-              <button id="pickBoyBtn" class="btn-pixel blue">BOY</button>
-              <button id="pickGirlBtn" class="btn-pixel">GIRL</button>
+            <canvas id="previewCanvas" width="76" height="76"></canvas>
+            <div class="skin-selector">
+              <button id="prevSkinBtn" class="btn-pixel">&lt;</button>
+              <span id="skinLabel" class="skin-label">BOY</span>
+              <button id="nextSkinBtn" class="btn-pixel">&gt;</button>
             </div>
             <input
               type="text"
@@ -117,7 +118,27 @@
           <div id="canvas-wrap">
             <canvas id="lobbyCanvas"></canvas>
           </div>
+
+          <!-- EMOTE TRAY POPUP -->
+          <div id="emote-tray">
+            <button class="btn-pixel emote-btn" data-emote="sit">SIT</button>
+            <button class="btn-pixel emote-btn" data-emote="wave">WAVE</button>
+            <button class="btn-pixel emote-btn" data-emote="love">LOVE</button>
+            <button class="btn-pixel emote-btn" data-emote="mad">MAD</button>
+            <button class="btn-pixel emote-btn" data-emote="dance">
+              DANCE
+            </button>
+            <button class="btn-pixel emote-btn" data-emote="sleep">ZZZ</button>
+          </div>
+
           <footer>
+            <button
+              id="emoteToggleBtn"
+              class="btn-pixel primary"
+              title="Emotes"
+            >
+              ☺
+            </button>
             <input
               type="text"
               id="chat-input"

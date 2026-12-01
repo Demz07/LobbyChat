@@ -1,16 +1,14 @@
 // ==========================================
 // 1. NETWORK & TURN/STUN CONFIG
 // ==========================================
-// Default global STUN servers work on most Wi-Fi and mobile connections.
 const DEFAULT_ICE_SERVERS = [
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
   { urls: "stun:stun.cloudflare.com:3478" },
 ];
 
-// OPTIONAL (Recommended for strict school/office Wi-Fi or mobile carrier CGNAT):
-// Get a free Metered TURN API key (https://www.metered.ca/stun-turn) and paste your URL below:
-// Example: 'https://yourapp.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY'
+// OPTIONAL (For strict school/office Wi-Fi or mobile carrier CGNAT):
+// Get a free Metered TURN API key (https://www.metered.ca/stun-turn) and paste URL here:
 const TURN_API_URL = "";
 
 async function getPeerConfig() {
@@ -19,22 +17,19 @@ async function getPeerConfig() {
     try {
       const res = await fetch(TURN_API_URL);
       const turnServers = await res.json();
-      if (Array.isArray(turnServers)) {
+      if (Array.isArray(turnServers))
         iceServers = [...iceServers, ...turnServers];
-      }
     } catch (e) {
       console.warn("Could not fetch TURN servers, falling back to STUN:", e);
     }
   }
-  return {
-    debug: 1,
-    config: { iceServers },
-  };
+  return { debug: 1, config: { iceServers } };
 }
 
 // ==========================================
-// 2. PIXEL SPRITES & CHARACTER CLASS
+// 2. PIXEL SPRITES, SKINS & ANIMATIONS
 // ==========================================
+// 0: empty, 1: black outline, 2: white body, 3: shadow (#b5b4ce), 6: blush/accent
 const SPRITE_IDLE = [
   [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
   [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
@@ -70,59 +65,192 @@ const SPRITE_WALK = [
   [1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0],
 ];
 
+// Sitting cute pose (^ ^) inspired by reference sprite
+const SPRITE_SIT = [
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
+  [0, 1, 1, 2, 1, 2, 1, 2, 1, 1, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
+  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 3, 3, 1, 0, 0],
+  [0, 1, 2, 2, 2, 1, 3, 3, 1, 0, 0, 0],
+  [0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0],
+];
+
+// Wave pose (arm raised)
+const SPRITE_WAVE = [
+  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
+  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 1, 1],
+  [0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 2, 1],
+  [0, 0, 1, 2, 2, 2, 2, 2, 1, 2, 1, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 2, 3, 1, 0, 0],
+  [0, 1, 2, 2, 2, 2, 2, 3, 3, 1, 0, 0],
+  [0, 0, 1, 2, 2, 1, 1, 3, 1, 0, 0, 0],
+  [0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0],
+];
+
+const SKINS = ["boy", "girl", "cat", "frog", "angel", "devil"];
+
 const COLOR_MAP = {
   1: "#000000",
   2: "#ffffff",
   3: "#b5b4ce",
-  4: "#0ea5e9", // Boy Cap
-  5: "#f43f5e", // Girl Bow
 };
 
-function drawPixelSprite(ctx, gender, isWalkingFrame, facing, scale) {
-  const frame = (isWalkingFrame ? SPRITE_WALK : SPRITE_IDLE).map((r) => [...r]);
-  if (gender === "boy") {
-    frame[0][3] = 4;
-    frame[0][4] = 4;
-    frame[0][5] = 4;
-    frame[0][6] = 4;
-    frame[1][3] = 4;
-    frame[1][4] = 4;
-    frame[1][5] = 4;
-  } else {
-    frame[0][7] = 5;
-    frame[0][8] = 5;
-    frame[1][8] = 5;
-    frame[2][8] = 5;
-    frame[1][7] = 1;
+// Draws pixel character + skin accessory + dynamic facial expressions
+function drawPixelSprite(ctx, skin, options = {}) {
+  const {
+    pose = "idle", // 'idle' | 'walk' | 'sit' | 'wave'
+    expression = "normal", // 'normal' | 'blink' | 'mad' | 'sleep' | 'happy'
+    bobY = 0, // 0 or 1 for breathing idle
+    facing = 1,
+    scale = 2.5,
+  } = options;
+
+  let base = SPRITE_IDLE;
+  if (pose === "walk") base = SPRITE_WALK;
+  else if (pose === "sit") base = SPRITE_SIT;
+  else if (pose === "wave") base = SPRITE_WAVE;
+
+  const frame = base.map((r) => [...r]);
+
+  // Apply facial expression overrides on standing frames
+  if (pose !== "sit") {
+    if (expression === "blink" || expression === "sleep") {
+      frame[3][3] = 2;
+      frame[3][7] = 2;
+      frame[4][3] = 1;
+      frame[4][7] = 1;
+    } else if (expression === "mad") {
+      // Squinting angry eyes (> <) like reference sprite row 2 col 3
+      frame[3][3] = 1;
+      frame[3][4] = 2;
+      frame[3][7] = 2;
+      frame[3][8] = 1;
+      frame[4][3] = 2;
+      frame[4][4] = 1;
+      frame[4][7] = 1;
+      frame[4][8] = 2;
+    } else if (expression === "happy") {
+      frame[3][3] = 1;
+      frame[4][3] = 2;
+      frame[3][7] = 1;
+      frame[4][7] = 2;
+    }
   }
 
   ctx.save();
   ctx.scale(facing * scale, scale);
+
   const h = frame.length;
   const w = frame[0].length;
+  const headTopRow = pose === "sit" ? 2 : 0;
+  const oy = pose === "idle" ? bobY : 0;
+
+  // Draw base body pixels
   for (let r = 0; r < h; r++) {
     for (let c = 0; c < w; c++) {
       const p = frame[r][c];
       if (p !== 0) {
         ctx.fillStyle = COLOR_MAP[p];
-        ctx.fillRect(c - w / 2, r - h + 6, 1, 1);
+        const rowShift = r < 8 && pose === "idle" ? oy : 0;
+        ctx.fillRect(c - w / 2, r - h + 6 + rowShift, 1, 1);
       }
     }
   }
+
+  // Draw Skin Accessory relative to head top
+  const hx = -w / 2;
+  const hy = headTopRow - h + 6 + (pose === "idle" ? oy : 0);
+
+  if (skin === "boy") {
+    // Cyan Cap
+    ctx.fillStyle = "#0ea5e9";
+    ctx.fillRect(hx + 3, hy, 5, 1);
+    ctx.fillRect(hx + 2, hy + 1, 6, 1);
+    ctx.fillStyle = "#0284c7";
+    ctx.fillRect(hx + 7, hy + 1, 3, 1); // cap brim
+  } else if (skin === "girl") {
+    // Pink Bow
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(hx + 6, hy - 1, 2, 2);
+    ctx.fillRect(hx + 8, hy, 2, 2);
+    ctx.fillStyle = "#be123c";
+    ctx.fillRect(hx + 7, hy, 1, 1);
+  } else if (skin === "cat") {
+    // Cat Ears & Tail
+    ctx.fillStyle = "#111111";
+    ctx.fillRect(hx + 2, hy - 2, 2, 2);
+    ctx.fillRect(hx + 7, hy - 2, 2, 2);
+    ctx.fillStyle = "#fda4af"; // pink inner ear
+    ctx.fillRect(hx + 2, hy - 1, 1, 1);
+    ctx.fillRect(hx + 8, hy - 1, 1, 1);
+    // Cute tail
+    ctx.fillStyle = "#111111";
+    ctx.fillRect(hx - 1, hy + 11, 1, 2);
+    ctx.fillRect(hx - 2, hy + 9, 1, 2);
+  } else if (skin === "frog") {
+    // Green Frog Hood + Bulging Eyes
+    ctx.fillStyle = "#22c55e";
+    ctx.fillRect(hx + 2, hy - 1, 7, 2);
+    ctx.fillRect(hx + 2, hy - 2, 2, 1);
+    ctx.fillRect(hx + 7, hy - 2, 2, 1);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(hx + 2, hy - 1, 2, 1);
+    ctx.fillRect(hx + 7, hy - 1, 2, 1);
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(hx + 3, hy - 1, 1, 1);
+    ctx.fillRect(hx + 7, hy - 1, 1, 1);
+  } else if (skin === "angel") {
+    // Floating Golden Halo
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(hx + 3, hy - 3, 5, 1);
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(hx + 4, hy - 3, 3, 1);
+  } else if (skin === "devil") {
+    // Red Devil Horns & Tail
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(hx + 2, hy - 2, 1, 2);
+    ctx.fillRect(hx + 8, hy - 2, 1, 2);
+    ctx.fillRect(hx + 1, hy - 3, 1, 1);
+    ctx.fillRect(hx + 9, hy - 3, 1, 1);
+    // Tail
+    ctx.fillRect(hx - 1, hy + 11, 1, 1);
+    ctx.fillRect(hx - 2, hy + 10, 1, 1);
+    ctx.fillRect(hx - 3, hy + 9, 2, 1);
+  }
+
   ctx.restore();
 }
 
 class Character {
-  constructor(id, name, gender, x, y) {
+  constructor(id, name, skin, x, y) {
     this.id = id;
     this.name = name || "PLAYER";
-    this.gender = gender || "boy";
+    this.skin = skin || "boy";
     this.x = x;
     this.y = y;
     this.tx = x;
     this.ty = y;
     this.facing = 1;
     this.animTimer = 0;
+    this.idleTick = 0;
+    this.emote = null; // null | 'sit' | 'wave' | 'love' | 'mad' | 'dance' | 'sleep'
+    this.emoteTimer = 0;
     this.bubbleText = "";
     this.bubbleTimer = 0;
   }
@@ -132,18 +260,45 @@ class Character {
     this.bubbleTimer = 240;
   }
 
+  triggerEmote(emoteName) {
+    if (
+      this.emote === emoteName &&
+      ["sit", "sleep", "dance"].includes(emoteName)
+    ) {
+      this.emote = null;
+      this.emoteTimer = 0;
+      return;
+    }
+    this.emote = emoteName;
+    // 'sit', 'sleep', 'dance' persist until cancelled or moved; burst emotes auto-clear
+    this.emoteTimer = ["sit", "sleep", "dance"].includes(emoteName)
+      ? 999999
+      : 160;
+  }
+
   update() {
     const dx = this.tx - this.x;
     const dy = this.ty - this.y;
     const dist = Math.hypot(dx, dy);
 
     if (dist > 2) {
+      // Moving cancels persistent emotes
+      if (this.emote) {
+        this.emote = null;
+        this.emoteTimer = 0;
+      }
       this.x += (dx / dist) * 2.2;
       this.y += (dy / dist) * 2.2;
       this.animTimer++;
       if (dx !== 0) this.facing = dx > 0 ? 1 : -1;
     } else {
       this.animTimer = 0;
+      this.idleTick++;
+    }
+
+    if (this.emoteTimer > 0) {
+      this.emoteTimer--;
+      if (this.emoteTimer === 0) this.emote = null;
     }
 
     if (this.bubbleTimer > 0) this.bubbleTimer--;
@@ -151,22 +306,100 @@ class Character {
 
   draw(ctx) {
     ctx.save();
-    ctx.translate(Math.round(this.x), Math.round(this.y));
+    let offsetX = 0;
+    let offsetY = 0;
+    let pose = "idle";
+    let expression = "normal";
+    let bobY = 0;
 
+    const isMoving = Math.hypot(this.tx - this.x, this.ty - this.y) > 2;
+
+    if (isMoving) {
+      pose = Math.floor(this.animTimer / 8) % 2 === 1 ? "walk" : "idle";
+    } else {
+      // Natural Idle Blink + Subtle Breathing
+      const blinkCycle = this.idleTick % 190;
+      if (blinkCycle > 180) expression = "blink";
+      if (Math.floor(this.idleTick / 32) % 2 === 1) bobY = 0.6;
+
+      // Active Emote Overrides
+      if (this.emote === "sit") {
+        pose = "sit";
+      } else if (this.emote === "wave") {
+        pose = Math.floor(this.idleTick / 10) % 2 === 0 ? "wave" : "idle";
+        expression = "happy";
+      } else if (this.emote === "love") {
+        expression = "happy";
+        offsetY = -Math.abs(Math.sin(this.idleTick * 0.2)) * 12;
+      } else if (this.emote === "mad") {
+        expression = "mad";
+        offsetX = this.idleTick % 4 < 2 ? -1 : 1;
+      } else if (this.emote === "dance") {
+        pose = Math.floor(this.idleTick / 10) % 2 === 0 ? "walk" : "wave";
+        offsetY = Math.floor(this.idleTick / 10) % 2 === 0 ? -3 : 0;
+        if (this.idleTick % 24 === 0) this.facing *= -1;
+      } else if (this.emote === "sleep") {
+        pose = "sit";
+        expression = "sleep";
+      }
+    }
+
+    ctx.translate(Math.round(this.x + offsetX), Math.round(this.y + offsetY));
+
+    // Ground Shadow (shrinks slightly if jumping)
     ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(-12, 14, 24, 6);
+    ctx.fillRect(-12, 14 - Math.round(offsetY), 24, 6);
 
+    // Name Tag below feet
     ctx.font = '8px "Silkscreen", monospace';
     ctx.fillStyle = "#64748b";
     ctx.textAlign = "center";
-    ctx.fillText(this.name, 0, 29);
+    ctx.fillText(this.name, 0, 29 - Math.round(offsetY));
 
-    const isMoving = Math.hypot(this.tx - this.x, this.ty - this.y) > 2;
-    const walkFrame = isMoving && Math.floor(this.animTimer / 8) % 2 === 1;
-    drawPixelSprite(ctx, this.gender, walkFrame, this.facing, 2.5);
+    drawPixelSprite(ctx, this.skin, {
+      pose,
+      expression,
+      bobY,
+      facing: this.facing,
+      scale: 2.5,
+    });
 
+    // Floating Emote Particles
+    if (this.emote && !isMoving) {
+      this.drawEmoteParticle(ctx);
+    }
+
+    // Speech Bubble
     if (this.bubbleTimer > 0 && this.bubbleText) {
       this.drawSpeechBubble(ctx);
+    }
+
+    ctx.restore();
+  }
+
+  drawEmoteParticle(ctx) {
+    ctx.save();
+    const floatY = -36 - Math.sin(this.idleTick * 0.12) * 4;
+    ctx.font = '12px "Silkscreen", monospace';
+    ctx.textAlign = "center";
+
+    if (this.emote === "love") {
+      ctx.fillStyle = "#f43f5e";
+      ctx.fillText("♥", 0, floatY);
+    } else if (this.emote === "mad") {
+      ctx.fillStyle = "#ef4444";
+      ctx.fillText("💢", 14, -30 + (this.idleTick % 6 < 3 ? -1 : 1));
+    } else if (this.emote === "dance") {
+      ctx.fillStyle = "#0ea5e9";
+      ctx.fillText("♪", Math.sin(this.idleTick * 0.15) * 14, floatY);
+    } else if (this.emote === "sleep") {
+      ctx.font = '10px "Silkscreen", monospace';
+      ctx.fillStyle = "#64748b";
+      const zY = -28 - (this.idleTick % 45) * 0.4;
+      ctx.fillText("zZ", 12, zY);
+    } else if (this.emote === "wave") {
+      ctx.fillStyle = "#f59e0b";
+      ctx.fillText("✦", 16, floatY + 6);
     }
     ctx.restore();
   }
@@ -178,7 +411,7 @@ class Character {
     const w = Math.min(Math.max(ctx.measureText(txt).width + 16, 42), 180);
     const h = 24;
     const bx = -w / 2;
-    const by = -48;
+    const by = -52;
 
     ctx.fillStyle = "#000";
     ctx.fillRect(bx + 3, by + 3, w, h);
@@ -203,37 +436,30 @@ class Character {
 }
 
 // ==========================================
-// 3. MENU & AVATAR PREVIEW
+// 3. MENU & ANIMATED AVATAR PREVIEW
 // ==========================================
-let selectedGender = "boy";
+let skinIndex = 0;
+let selectedSkin = SKINS[skinIndex];
 const previewCanvas = document.getElementById("previewCanvas");
 const pCtx = previewCanvas.getContext("2d");
-const pickBoyBtn = document.getElementById("pickBoyBtn");
-const pickGirlBtn = document.getElementById("pickGirlBtn");
+const skinLabel = document.getElementById("skinLabel");
 const joinCodeInput = document.getElementById("joinCodeInput");
 const menuStatus = document.getElementById("menuStatus");
 
-function renderPreview() {
-  pCtx.clearRect(0, 0, 60, 60);
-  pCtx.save();
-  pCtx.translate(30, 38);
-  drawPixelSprite(pCtx, selectedGender, false, 1, 2.8);
-  pCtx.restore();
+let previewTick = 0;
+function updatePreviewLabel() {
+  selectedSkin = SKINS[skinIndex];
+  skinLabel.textContent = selectedSkin.toUpperCase();
 }
-renderPreview();
+updatePreviewLabel();
 
-pickBoyBtn.onclick = () => {
-  selectedGender = "boy";
-  pickBoyBtn.classList.add("blue");
-  pickGirlBtn.style.background = "#fff";
-  renderPreview();
+document.getElementById("prevSkinBtn").onclick = () => {
+  skinIndex = (skinIndex - 1 + SKINS.length) % SKINS.length;
+  updatePreviewLabel();
 };
-
-pickGirlBtn.onclick = () => {
-  selectedGender = "girl";
-  pickGirlBtn.classList.remove("blue");
-  pickGirlBtn.style.background = "#fda4af";
-  renderPreview();
+document.getElementById("nextSkinBtn").onclick = () => {
+  skinIndex = (skinIndex + 1) % SKINS.length;
+  updatePreviewLabel();
 };
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -257,12 +483,11 @@ const remotePlayers = {};
 const hostConns = {};
 let guestConn = null;
 
-// Voice State
 let localStream = null;
 let silentStream = null;
 let isMuted = false;
-const activeMediaCalls = {}; // peerId -> MediaConnection
-const audioEls = {}; // peerId -> <audio>
+const activeMediaCalls = {};
+const audioEls = {};
 
 const menuScreen = document.getElementById("menu-screen");
 const roomScreen = document.getElementById("room-screen");
@@ -322,7 +547,7 @@ async function startHost(mode) {
     localPlayer = new Character(
       myId,
       myName,
-      selectedGender,
+      selectedSkin,
       canvas.width / 2,
       canvas.height / 2,
     );
@@ -360,16 +585,17 @@ function handleHostData(conn, d) {
   const pid = conn.peer;
   if (d.type === "join") {
     hostConns[pid] = conn;
-    remotePlayers[pid] = new Character(pid, d.name, d.gender, d.x, d.y);
+    remotePlayers[pid] = new Character(pid, d.name, d.skin, d.x, d.y);
     updateHeaderInfo();
 
     const playersSnapshot = [
       {
         id: myId,
         name: localPlayer.name,
-        gender: localPlayer.gender,
+        skin: localPlayer.skin,
         x: localPlayer.x,
         y: localPlayer.y,
+        emote: localPlayer.emote,
       },
     ];
     Object.values(remotePlayers).forEach((p) => {
@@ -377,9 +603,10 @@ function handleHostData(conn, d) {
         playersSnapshot.push({
           id: p.id,
           name: p.name,
-          gender: p.gender,
+          skin: p.skin,
           x: p.x,
           y: p.y,
+          emote: p.emote,
         });
       }
     });
@@ -390,7 +617,7 @@ function handleHostData(conn, d) {
         type: "player_joined",
         id: pid,
         name: d.name,
-        gender: d.gender,
+        skin: d.skin,
         x: d.x,
         y: d.y,
       },
@@ -405,6 +632,9 @@ function handleHostData(conn, d) {
   } else if (d.type === "chat" && remotePlayers[pid]) {
     remotePlayers[pid].speak(d.text);
     broadcastToGuests({ type: "chat", peerId: pid, text: d.text }, pid);
+  } else if (d.type === "emote" && remotePlayers[pid]) {
+    remotePlayers[pid].triggerEmote(d.emote);
+    broadcastToGuests({ type: "emote", peerId: pid, emote: d.emote }, pid);
   }
 }
 
@@ -453,11 +683,11 @@ document.getElementById("joinBtn").onclick = async () => {
       guestConn.send({
         type: "join",
         name: myName,
-        gender: selectedGender,
+        skin: selectedSkin,
         x: startX,
         y: startY,
       });
-      localPlayer = new Character(myId, myName, selectedGender, startX, startY);
+      localPlayer = new Character(myId, myName, selectedSkin, startX, startY);
     });
 
     guestConn.on("data", (d) => {
@@ -475,11 +705,13 @@ document.getElementById("joinBtn").onclick = async () => {
         window.history.replaceState({}, "", `?room=${roomId}`);
         enterRoomUI();
         d.players.forEach((p) => {
-          remotePlayers[p.id] = new Character(p.id, p.name, p.gender, p.x, p.y);
+          const ch = new Character(p.id, p.name, p.skin, p.x, p.y);
+          if (p.emote) ch.triggerEmote(p.emote);
+          remotePlayers[p.id] = ch;
         });
         updateHeaderInfo();
       } else if (d.type === "player_joined") {
-        remotePlayers[d.id] = new Character(d.id, d.name, d.gender, d.x, d.y);
+        remotePlayers[d.id] = new Character(d.id, d.name, d.skin, d.x, d.y);
         updateHeaderInfo();
         if (localStream) callPeer(d.id);
       } else if (d.type === "player_left") {
@@ -491,6 +723,8 @@ document.getElementById("joinBtn").onclick = async () => {
         remotePlayers[d.peerId].ty = d.ty;
       } else if (d.type === "chat" && remotePlayers[d.peerId]) {
         remotePlayers[d.peerId].speak(d.text);
+      } else if (d.type === "emote" && remotePlayers[d.peerId]) {
+        remotePlayers[d.peerId].triggerEmote(d.emote);
       }
     });
 
@@ -508,7 +742,6 @@ document.getElementById("joinBtn").onclick = async () => {
 // ==========================================
 // 5. VOICE CALLING (CROSS-NETWORK & MOBILE)
 // ==========================================
-// Silent audio track allows receiving voice cleanly even before enabling your own mic
 function getSilentAudioStream() {
   if (silentStream) return silentStream;
   try {
@@ -516,7 +749,7 @@ function getSilentAudioStream() {
     const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    gain.gain.value = 0; // completely silent
+    gain.gain.value = 0;
     const dst = ctx.createMediaStreamDestination();
     osc.connect(gain);
     gain.connect(dst);
@@ -530,9 +763,7 @@ function getSilentAudioStream() {
 
 function unlockMobileAudio() {
   Object.values(audioEls).forEach((audio) => {
-    if (audio.paused && audio.srcObject) {
-      audio.play().catch(() => {});
-    }
+    if (audio.paused && audio.srcObject) audio.play().catch(() => {});
   });
 }
 
@@ -554,8 +785,6 @@ micBtn.onclick = async () => {
       micBtn.classList.add("active");
 
       const realTrack = localStream.getAudioTracks()[0];
-
-      // Replace silent track on any existing calls, or call peers directly
       Object.keys(remotePlayers).forEach((pid) => {
         const existingCall = activeMediaCalls[pid];
         if (existingCall && existingCall.peerConnection) {
@@ -591,11 +820,8 @@ function callPeer(targetPeerId) {
 
 function handleIncomingCall(call) {
   const answerStream = localStream || getSilentAudioStream();
-  if (answerStream) {
-    call.answer(answerStream);
-  } else {
-    call.answer();
-  }
+  if (answerStream) call.answer(answerStream);
+  else call.answer();
   activeMediaCalls[call.peer] = call;
   call.on("stream", (stream) => attachAudio(call.peer, stream));
 }
@@ -638,7 +864,7 @@ function leaveRoom() {
 document.getElementById("leaveBtn").onclick = leaveRoom;
 
 // ==========================================
-// 6. CANVAS INTERACTION & RENDER LOOP
+// 6. CANVAS, CHAT, EMOTES & RENDER LOOP
 // ==========================================
 const canvas = document.getElementById("lobbyCanvas");
 const wrap = document.getElementById("canvas-wrap");
@@ -676,6 +902,7 @@ wrap.addEventListener("pointerdown", (e) => {
   }
 });
 
+// Chat
 const chatInput = document.getElementById("chat-input");
 const sendBtn = document.getElementById("send-btn");
 
@@ -697,6 +924,30 @@ sendBtn.onclick = sendChat;
 chatInput.onkeydown = (e) => {
   if (e.key === "Enter") sendChat();
 };
+
+// Emotes Tray
+const emoteTray = document.getElementById("emote-tray");
+const emoteToggleBtn = document.getElementById("emoteToggleBtn");
+
+emoteToggleBtn.onclick = () => {
+  emoteTray.classList.toggle("open");
+};
+
+document.querySelectorAll(".emote-btn").forEach((btn) => {
+  btn.onclick = () => {
+    unlockMobileAudio();
+    if (!localPlayer) return;
+    const em = btn.dataset.emote;
+    localPlayer.triggerEmote(em);
+    emoteTray.classList.remove("open");
+
+    if (isHost) {
+      broadcastToGuests({ type: "emote", peerId: myId, emote: em });
+    } else if (guestConn && guestConn.open) {
+      guestConn.send({ type: "emote", emote: em });
+    }
+  };
+});
 
 // ==========================================
 // 7. ALWAYS-ON-TOP FLOATING OVERLAY (PiP)
@@ -784,6 +1035,25 @@ document.getElementById("returnTabBtn").onclick = () => {
 };
 
 function renderLoop() {
+  // Animate Menu Preview (Idle Breathing & Blinking)
+  if (menuScreen.style.display !== "none") {
+    previewTick++;
+    pCtx.clearRect(0, 0, 76, 76);
+    pCtx.save();
+    pCtx.translate(38, 48);
+    const expr = previewTick % 180 > 170 ? "blink" : "normal";
+    const bob = Math.floor(previewTick / 32) % 2 === 1 ? 0.6 : 0;
+    drawPixelSprite(pCtx, selectedSkin, {
+      pose: "idle",
+      expression: expr,
+      bobY: bob,
+      facing: 1,
+      scale: 3,
+    });
+    pCtx.restore();
+  }
+
+  // Render Lobby Room
   if (roomScreen.style.display === "flex") {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
