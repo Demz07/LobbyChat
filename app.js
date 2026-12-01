@@ -121,6 +121,8 @@ const AVATARS = [
   { id: "girl", name: "Rosewave" },
   { id: "mintwave", name: "Mintwave" },
   { id: "starwave", name: "Starwave" },
+  { id: "naruto", name: "Naruto" },
+  { id: "hinata", name: "Hinata" },
 ];
 const SKINS = AVATARS.map(avatar => avatar.id);
 const EMOTE_NAMES = ["heart", "happy", "sad", "angry"];
@@ -187,11 +189,16 @@ const characterImages = {
   girl: girlIdleFrames[0],
   mintwave: new Image(),
   starwave: new Image(),
+  naruto: new Image(),
+  hinata: new Image(),
 };
 // Mintwave keeps her original still for the picker and while frames load.
 characterImages.mintwave.src = "assets/mintwave.png";
 // Starwave keeps his original still for the picker and while frames load.
 characterImages.starwave.src = "assets/starwave.png";
+// Supplied stills remain in the picker and in the room until animation frames arrive.
+characterImages.naruto.src = "assets/naruto.png";
+characterImages.hinata.src = "assets/hinata.png";
 // Picker portraits are separate from the in-room sprites.
 const boyPreviewImage = new Image();
 boyPreviewImage.src = "assets/boy-preview.png";
@@ -202,6 +209,8 @@ const PICKER_PORTRAITS = {
   girl: { image: girlPreviewImage, crop: [272, 13, 692, 1241] },
   mintwave: { image: characterImages.mintwave, crop: [41, 0, 176, 256] },
   starwave: { image: characterImages.starwave, crop: [146, 11, 283, 580] },
+  naruto: { image: characterImages.naruto, crop: [262, 13, 480, 1015] },
+  hinata: { image: characterImages.hinata, crop: [542, 82, 1025, 1925] },
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
@@ -235,8 +244,9 @@ function drawPixelSprite(ctx, skin, options = {}) {
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
   // Idle faces forward; supplied east-facing walks are mirrored for west.
-  // Starwave’s fallback portrait faces forward while his walk frame loads.
-  ctx.scale(moving && (skin !== "starwave" || image !== characterImages.starwave) ? facing : 1, 1);
+  // Still portraits face forward even while moving.
+  const forwardStill = skin === "naruto" || skin === "hinata" || (skin === "starwave" && image === characterImages.starwave);
+  ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
   if (skin === "boy") {
     // Common union of the supplied idle and walk frames, with fixed baseline.
@@ -255,6 +265,12 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const pixelScale = height / 256;
       ctx.drawImage(image, 61, 0, 137, 256, -67 * pixelScale, 4 * scale - height, 137 * pixelScale, height);
     }
+  } else if (skin === "naruto" || skin === "hinata") {
+    // Use the complete supplied artwork on the shared floor until animations arrive.
+    const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS[skin].crop;
+    const height = 16.5 * scale;
+    const width = height * cropWidth / cropHeight;
+    ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
   } else if (skin === "mintwave") {
     // Shared bounds for all idle and walk frames, centered on the original
     // canvas and matching Rosewave's height and the common foot baseline.

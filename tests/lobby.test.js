@@ -27,11 +27,11 @@ function loadApp(options = {}) {
   return { sandbox, element, run: code => vm.runInContext(code, sandbox) };
 }
 
-test('the selected rooms and four characters are available', () => {
+test('the selected rooms and six characters are available', () => {
   const {run} = loadApp();
-  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'lofi-night.png', 'lofi-sunset.png', 'mintwave.png', 'starwave.png']);
-  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave', 'starwave']);
-  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave'], ['starwave', 'Starwave']]);
+  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'hinata.png', 'lofi-night.png', 'lofi-sunset.png', 'mintwave.png', 'naruto.png', 'starwave.png']);
+  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave', 'starwave', 'naruto', 'hinata']);
+  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave'], ['starwave', 'Starwave'], ['naruto', 'Naruto'], ['hinata', 'Hinata']]);
   assert.equal(run('characterImages.boy.src'), 'assets/frames/boy/idle-0.png');
   assert.equal(run('characterImages.girl.src'), 'assets/frames/girl/idle-0.png');
   assert.equal(run('characterImages.mintwave.src'), 'assets/mintwave.png');
@@ -63,7 +63,7 @@ test('character images render and invalid skins fall back to Boy', () => {
   run(`Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 64; image.naturalHeight = 96; });
     const recorder = { save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args), fillText() {} };
     SKINS.forEach(skin => drawPixelSprite(recorder, skin));`);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 6);
   assert.equal(run('new Character("p", "P", "cat", 0, 0).skin'), 'boy');
 });
 
@@ -105,7 +105,17 @@ test('character chooser and chat controls remain functional', () => {
   assert.equal(element('skinLabel').textContent, 'STARWAVE');
   assert.equal(element('previewCanvas')['aria-label'], 'Starwave avatar preview');
   element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'naruto');
+  assert.equal(element('skinLabel').textContent, 'NARUTO');
+  element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'hinata');
+  assert.equal(element('previewCanvas')['aria-label'], 'Hinata avatar preview');
+  element('nextSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'boy');
+  element('prevSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'hinata');
+  element('prevSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'naruto');
   element('prevSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'starwave');
   element('prevSkinBtn').onclick();
@@ -1048,7 +1058,7 @@ test('picker carousel changes selection immediately and slides both portraits be
 test('random character selects each alternative and never the current character', () => {
   const {run, element, sandbox} = loadApp();
   sandbox.Math = Object.create(Math);
-  for (const [random, expected] of [[0, 'girl'], [0.34, 'mintwave'], [0.99, 'starwave']]) {
+  for (const [random, expected] of [[0, 'girl'], [0.21, 'mintwave'], [0.41, 'starwave'], [0.61, 'naruto'], [0.99, 'hinata']]) {
     run('skinIndex = 0; updatePreviewLabel();');
     sandbox.Math.random = () => random;
     element('randomSkinBtn').onclick();
@@ -1057,7 +1067,7 @@ test('random character selects each alternative and never the current character'
   }
   sandbox.Math.random = () => 0.99;
   element('randomSkinBtn').onclick();
-  assert.notEqual(run('selectedSkin'), 'starwave');
+  assert.notEqual(run('selectedSkin'), 'hinata');
 });
 
 test('picker respects reduced motion, including preference changes mid-transition', () => {
@@ -1073,4 +1083,47 @@ test('picker respects reduced motion, including preference changes mid-transitio
   reduce = true;
   run("menuScreen.style.display = 'block'; roomScreen.style.display = 'none'; renderLoop(100)");
   assert.equal(run('pickerTransition'), null);
+});
+
+
+test('Naruto and Hinata keep the supplied stills for picker and room, with a common floor', () => {
+  const {run, sandbox, element} = loadApp();
+  const expected = [
+    ['naruto', '690084225e6fdf90c7d60e80ce462d8b2307af3d194b7a00192985da0226c6d7', [262, 13, 480, 1015], 1008, 1047],
+    ['hinata', '030560dab57809dbeb9b6c0d060edf4c135a180aac0b27ef75e20bda0e18a1e5', [542, 82, 1025, 1925], 2048, 2048],
+  ];
+  const calls = [], scales = [], previews = []; sandbox.calls = calls; sandbox.scales = scales; sandbox.previews = previews;
+  element('previewCanvas').width = element('previewCanvas').height = 192;
+  run(`const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
+    pCtx.drawImage = (...args) => previews.push(args); menuScreen.style.display = 'block'; roomScreen.style.display = 'none';`);
+  for (const [skin, hash, crop, width, height] of expected) {
+    const png = fs.readFileSync(`assets/${skin}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hash);
+    assert.equal(png.readUInt32BE(16), width); assert.equal(png.readUInt32BE(20), height); assert.equal(png[25], 6);
+    run(`characterImages.${skin}.complete = true; characterImages.${skin}.naturalWidth = ${width}; characterImages.${skin}.naturalHeight = ${height};
+      drawPixelSprite(recorder, '${skin}', {scale:10});
+      drawPixelSprite(recorder, '${skin}', {scale:10, moving:true, facing:-1});
+      skinIndex = SKINS.indexOf('${skin}'); updatePreviewLabel(); renderLoop(100);`);
+    for (const draw of calls.splice(0)) {
+      assert.equal(draw[0].src, `assets/${skin}.png`);
+      assert.deepEqual(Array.from(draw.slice(1, 5)), crop);
+      assert.ok(Math.abs(draw[6] + draw[8] - 40) < 1e-9);
+      assert.equal(draw[8], 165);
+    }
+    assert.deepEqual(scales.splice(0).map(scale => Array.from(scale)), [[1, 1], [1, 1]]);
+    const preview = previews.pop();
+    assert.equal(preview[0].src, `assets/${skin}.png`);
+    assert.deepEqual(Array.from(preview.slice(1, 5)), crop);
+  }
+});
+
+test('Naruto and Hinata remain valid in the host snapshot for late guests', () => {
+  const {run, sandbox} = loadApp(); const messages = []; sandbox.messages = messages;
+  run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;
+    localPlayer = new Character('host', 'HOST', 'naruto', 200, 100);
+    handleHostData({peer:'h', open:true, send() {}}, {type:'join', name:'H', skin:'hinata', x:0.5});
+    handleHostData({peer:'late', open:true, send:m=>messages.push(m)}, {type:'join', name:'LATE', skin:'boy', x:0.5});`);
+  assert.equal(run('remotePlayers.h.skin'), 'hinata');
+  assert.equal(messages[0].players.find(p => p.id === 'host').skin, 'naruto');
+  assert.equal(messages[0].players.find(p => p.id === 'h').skin, 'hinata');
 });
