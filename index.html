@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Pixel Lobby - Chat & Voice Call</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <!-- Shown in main browser tab when popped out on top -->
+    <div id="pip-placeholder">
+      <div class="pip-title">LOBBY IS PINNED ON TOP!</div>
+      <p class="pip-desc">
+        Keep this tab open in the background. Your floating chat window stays
+        visible even when you switch tabs or apps.
+      </p>
+      <button id="returnTabBtn" class="btn-pixel primary">
+        BRING BACK TO TAB
+      </button>
+    </div>
+
+    <!-- Main Mount Container -->
+    <div id="app-mount">
+      <div id="pixel-window">
+        <!-- HEADER -->
+        <header id="win-header">
+          <div class="header-left" id="menu-header-info">
+            <span class="header-title">PIXEL LOBBY</span>
+          </div>
+
+          <div class="header-left" id="room-header-info" style="display: none">
+            <span class="mode-pill" id="modeBadge">1v1</span>
+            <span class="retro-badge" id="roomCodeBtn" title="Copy invite link"
+              >CODE</span
+            >
+          </div>
+
+          <div class="header-controls">
+            <button
+              id="pinBtn"
+              class="btn-pixel"
+              title="Float window over other tabs & apps"
+            >
+              PIN TOP
+            </button>
+            <span
+              id="room-controls"
+              style="display: none; gap: 5px; align-items: center"
+            >
+              <button id="micBtn" class="btn-pixel">MIC</button>
+              <button id="leaveBtn" class="btn-pixel danger">X</button>
+            </span>
+          </div>
+        </header>
+
+        <!-- 1. START MENU -->
+        <div id="menu-screen">
+          <div class="menu-title">SETUP CHARACTER</div>
+
+          <div class="avatar-box">
+            <canvas id="previewCanvas" width="60" height="60"></canvas>
+            <div class="btn-row">
+              <button id="pickBoyBtn" class="btn-pixel blue">BOY</button>
+              <button id="pickGirlBtn" class="btn-pixel">GIRL</button>
+            </div>
+            <input
+              type="text"
+              id="nameInput"
+              class="input-pixel"
+              placeholder="YOUR NAME"
+              maxlength="8"
+              value="PLAYER"
+            />
+          </div>
+
+          <div class="btn-row">
+            <button id="create1v1Btn" class="btn-pixel primary">
+              CREATE 1-ON-1
+            </button>
+            <button id="createGroupBtn" class="btn-pixel active">
+              CREATE GROUP
+            </button>
+          </div>
+
+          <div class="divider">OR JOIN BY CODE</div>
+
+          <div class="btn-row">
+            <input
+              type="text"
+              id="joinCodeInput"
+              class="input-pixel"
+              placeholder="CODE (e.g. AB12)"
+              maxlength="6"
+              style="flex: 1.4"
+            />
+            <button id="joinBtn" class="btn-pixel blue" style="flex: 1">
+              JOIN
+            </button>
+          </div>
+
+          <div class="status-msg" id="menuStatus"></div>
+        </div>
+
+        <!-- 2. LOBBY ROOM -->
+        <div id="room-screen">
+          <div id="canvas-wrap">
+            <canvas id="lobbyCanvas"></canvas>
+          </div>
+          <footer>
+            <input
+              type="text"
+              id="chat-input"
+              placeholder="Say something..."
+              maxlength="45"
+              autocomplete="off"
+            />
+            <button id="send-btn" class="btn-pixel">GO</button>
+          </footer>
+        </div>
+      </div>
+    </div>
+
+    <div id="audio-container"></div>
+    <video id="fallbackPipVideo" autoplay muted playsinline></video>
+  </body>
+</html>
