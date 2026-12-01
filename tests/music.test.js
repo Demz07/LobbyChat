@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function setup({host = true, playerAPI = true} = {}) {
+function setup({host = true, playerAPI = true, mobile = false} = {}) {
   let now = 10000, nextTimer = 1;
   const timers = new Map(), intervals = [], elements = new Map(), broadcasts = [], outgoing = [], players = [];
   function element(id = '') {
     if (id && elements.has(id)) return elements.get(id);
     const classes = new Set();
-    const el = {id, style:{}, hidden: id === 'musicPanel', value: id === 'musicVolume' ? '70' : '', textContent: '', children: [],
+    const el = {id, style:{}, hidden: id === 'musicPanel' || id === 'musicRestore', value: id === 'musicVolume' ? '70' : '', textContent: '', children: [],
       classList: {add: name => classes.add(name), remove: (...names) => names.forEach(name => classes.delete(name)), contains: name => classes.has(name), toggle(name) { if (classes.has(name)) {classes.delete(name); return false;} classes.add(name); return true; }},
       setAttribute(name, value) {this[name] = value;},
       addEventListener(type, fn) {this['on' + type] = fn;},
@@ -42,7 +42,7 @@ function setup({host = true, playerAPI = true} = {}) {
     getPlaylist() {return this.playlist;}
   }
   const document = {getElementById:element, createElement: () => element(), head: element(), activeElement:null};
-  const window = {location:{origin:'https://example.test'}, innerWidth:800, innerHeight:600, addEventListener(type,fn){this['on'+type]=fn;}};
+  const window = {location:{origin:'https://example.test'}, innerWidth:800, innerHeight:600, matchMedia:()=>({matches:mobile}), addEventListener(type,fn){this['on'+type]=fn;}};
   if (playerAPI) window.YT = {Player:FakePlayer};
   const sandbox = {document, window, URL, AbortController, Math, Date:class extends Date {static now(){return now;}},
     isHost:host, localPlayer:{id:host?'host':'guest'}, guestConn:{open:true,send:m=>outgoing.push(m)},
@@ -314,6 +314,53 @@ test('native player pause is local and does not resume after a mic cycle', async
   music.setMicActive(true); music.setMicActive(false); assert.equal(p.state,2); assert.equal(p.time,22);
 });
 
+test('mobile opens compact and its hidden tab pauses and restores locally at the same position', async () => {
+  const host=setup(), guest=setup({host:false,mobile:true});
+  host.music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ','M7lc1UVf-VE']}); guest.music.receive(plain(host.music.snapshot()));
+  host.element('musicToggle').onclick(); guest.element('musicToggle').onclick(); await flush();
+  assert.equal(guest.element('musicPanel').classList.contains('compact'),true);
+  assert.equal(guest.element('musicCompact').textContent,'+'); assert.equal(guest.element('musicCompact')['aria-expanded'],'false');
+  guest.element('musicCompact').onclick(); assert.equal(guest.element('musicCompact')['aria-expanded'],'true'); assert.equal(guest.element('musicPanel').classList.contains('compact'),false);
+  host.element('musicPlay').onclick(); guest.element('musicPlay').onclick(); guest.element('musicNext').onclick();
+  const hp=host.players[0], gp=guest.players[0]; gp.time=42;
+  const before=plain(guest.music.snapshot()); guest.element('musicHide').onclick();
+  assert.equal(guest.element('musicPanel').hidden,true); assert.equal(guest.element('musicRestore').hidden,false);
+  assert.equal(guest.element('musicToggle')['aria-expanded'],'false'); assert.equal(gp.state,2); assert.equal(hp.state,1);
+  assert.equal(guest.music.isListening(),false); assert.deepEqual(plain(guest.music.snapshot()),before); assert.equal(guest.outgoing.length,0);
+  guest.element('musicPlay').onclick(); assert.equal(gp.state,2); // No hidden playback.
+  gp.state=1; gp.events.onStateChange({target:gp,data:1}); assert.equal(gp.state,2);
+  guest.music.setMicActive(true); guest.music.setMicActive(false); assert.equal(gp.state,2);
+  guest.element('musicRestore').onclick(); await flush();
+  assert.equal(guest.element('musicPanel').hidden,false); assert.equal(guest.element('musicRestore').hidden,true);
+  assert.equal(guest.element('musicPanel').classList.contains('compact'),false); assert.equal(gp.state,2);
+  assert.equal(gp.video,'M7lc1UVf-VE'); assert.equal(gp.time,42);
+  guest.element('musicPlay').onclick(); assert.equal(gp.state,1); assert.equal(gp.time,42);
+  guest.element('musicHide').onclick(); guest.element('musicToggle').onclick();
+  assert.equal(guest.element('musicRestore').hidden,true); assert.equal(gp.state,2);
+  guest.element('musicClose').onclick(); assert.equal(guest.element('musicRestore').hidden,true);
+  guest.element('musicToggle').onclick(); guest.element('musicHide').onclick(); guest.music.reset();
+  assert.equal(guest.element('musicRestore').hidden,true); assert.equal(guest.element('musicPanel').hidden,true);
+});
+
+test('hiding before the YouTube player is ready never starts hidden playback', async () => {
+  const {music,element,players}=setup({mobile:true});
+  music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ']});
+  element('musicToggle').onclick(); element('musicListen').onclick(); element('musicHide').onclick();
+  await flush(); assert.equal(element('musicPanel').hidden,true); assert.notEqual(players[0].state,1);
+  element('musicRestore').onclick(); await flush(); assert.notEqual(players[0].state,1);
+  element('musicListen').onclick(); assert.equal(players[0].state,1);
+});
+
+test('hiding during a playlist import cancels it and keeps playback paused', async () => {
+  const {music,element,players}=setup(); music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ']});
+  element('musicToggle').onclick(); await flush(); element('musicPlay').onclick();
+  players[0].time=25; players[0].playlistAuto=false;
+  element('musicLink').value='https://youtube.com/playlist?list=PL123456789abc';
+  element('musicAddForm').onsubmit({preventDefault(){}}); await flush();
+  element('musicHide').onclick(); assert.equal(players[0].state,2); assert.equal(music.snapshot().queue.length,1);
+  element('musicRestore').onclick(); assert.equal(players[0].state,2); assert.equal(players[0].time,25);
+});
+
 test('music panel drags by its header with pointer capture and stays in the viewport', async () => {
   const {element, sandbox} = setup();
   element('musicToggle').onclick(); await flush();
@@ -325,14 +372,14 @@ test('music panel drags by its header with pointer capture and stays in the view
   assert.equal(panel.style.left,'340px'); assert.equal(panel.style.top,'140px');
   assert.equal(panel.style.right,'auto'); assert.equal(panel.style.bottom,'auto');
   head.onpointermove(event(8,0,0)); assert.equal(panel.style.left,'340px');
-  head.onpointermove(event(7,9999,9999)); assert.equal(panel.style.left,'500px'); assert.equal(panel.style.top,'337px');
-  assert.equal(panel.style.maxHeight,'258px');
+  head.onpointermove(event(7,9999,9999)); assert.equal(panel.style.left,'500px'); assert.equal(panel.style.top,'302px');
+  assert.equal(panel.style.maxHeight,'293px');
   head.onpointerup(event(7,9999,9999)); assert.equal(head.capturedPointer,null);
   assert.equal(panel.classList.contains('dragging'),false); assert.ok(prevented >= 3);
   sandbox.window.innerWidth=400; sandbox.window.innerHeight=300; sandbox.window.onresize();
-  assert.equal(panel.style.left,'100px'); assert.equal(panel.style.top,'37px');
+  assert.equal(panel.style.left,'100px'); assert.equal(panel.style.top,'2px');
   element('musicClose').onclick(); element('musicToggle').onclick();
-  assert.equal(panel.style.left,'100px'); assert.equal(panel.style.top,'37px');
+  assert.equal(panel.style.left,'100px'); assert.equal(panel.style.top,'2px');
 });
 
 test('header buttons are not drag handles, keyboard arrows move it, and room reset clears its position', async () => {
