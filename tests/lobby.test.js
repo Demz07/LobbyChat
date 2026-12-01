@@ -1441,3 +1441,32 @@ test('player idle phases are local and excluded from the room snapshot', () => {
   assert.ok(messages[0].players.length >= 2);
   assert.ok(messages[0].players.every(player => !('idlePhase' in player)));
 });
+
+test('music actions are accepted only from joined connections and welcome includes the queue', () => {
+  const {run, sandbox} = loadApp(); const accepted = [], replies = []; sandbox.accepted = accepted; sandbox.replies = replies;
+  sandbox.window.LofiMusic = {snapshot: () => ({queue: [{key:'track-1',id:'dQw4w9WgXcQ'}]}), handleRequest: action => {accepted.push(action); return true;}};
+  run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;
+    localPlayer = new Character('host', 'HOST', 'boy', 200, 100);
+    const alice = {peer:'alice', open:true, send:m=>replies.push(m)};
+    handleHostData({peer:'outsider'}, {type:'music_action', action:{kind:'clear'}});
+    handleHostData(alice, {type:'join', name:'ALICE', skin:'girl', x:0.5});
+    handleHostData({peer:'alice'}, {type:'music_action', action:{kind:'clear'}});
+    handleHostData(alice, {type:'music_action', action:{kind:'add', ids:['dQw4w9WgXcQ']}});`);
+  assert.equal(accepted.length, 1);
+  assert.equal(accepted[0].kind, 'add');
+  assert.equal(replies[0].music.queue[0].id, 'dQw4w9WgXcQ');
+  assert.equal(replies.at(-1).type, 'music_result');
+  assert.equal(replies.at(-1).ok, true);
+});
+
+test('guest receives music only from its host connection after welcome', async () => {
+  const {sandbox, element} = loadApp(); const handlers = {}, peerHandlers = {}, received = [], results = [];
+  sandbox.window.LofiMusic = {reset() {}, receive: value => received.push(value), onResult: value => results.push(value)};
+  const conn = {open: true, on: (type, fn) => {handlers[type] = fn;}, send() {}};
+  sandbox.Peer = class {on(type, fn) {peerHandlers[type] = fn;} connect() {return conn;} destroy() {}};
+  element('joinCodeInput').value = 'AB12'; await element('joinBtn').onclick(); peerHandlers.open('guest'); handlers.open();
+  handlers.data({type:'music_state', music:{revision:1}}); assert.equal(received.length,0);
+  handlers.data({type:'welcome', mode:'1on1', environment:'night', music:{revision:2}, players:[{id:'host', name:'HOST', skin:'boy', x:0.5}]});
+  handlers.data({type:'music_state', music:{revision:3}}); handlers.data({type:'music_result', kind:'add', ok:true});
+  assert.equal(received.length,2); assert.equal(received[0].revision,2); assert.equal(received[1].revision,3); assert.equal(results.length,1);
+});
