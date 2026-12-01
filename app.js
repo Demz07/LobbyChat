@@ -146,6 +146,8 @@ const MINTWAVE_WALK_FRAME_MS = 110;
 const STARWAVE_WALK_FRAME_MS = 110;
 const NARUTO_WALK_FRAME_MS = 110;
 const HINATA_WALK_FRAME_MS = 110;
+// The supplied left-walk GIF uses a 200ms delay for each frame.
+const HINATA_LEFT_WALK_FRAME_MS = 200;
 const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/boy/idle-${index}.png`;
@@ -235,7 +237,7 @@ const hinataWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
 });
 const hinataWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
-  image.src = `assets/frames/hinata/walk-left-${index}.png`;
+  image.src = `assets/frames/hinata/walk-left-gif-${index}.png`;
   return image;
 });
 const characterImages = {
@@ -325,7 +327,8 @@ function drawPixelSprite(ctx, skin, options = {}) {
     // Both walk directions use their own artwork; idle is the loading fallback.
     if (moving) {
       const frames = facing < 0 ? hinataWalkLeftFrames : hinataWalkRightFrames;
-      const index = Math.floor(Math.max(0, time) / HINATA_WALK_FRAME_MS) % frames.length;
+      const frameMs = facing < 0 ? HINATA_LEFT_WALK_FRAME_MS : HINATA_WALK_FRAME_MS;
+      const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
       const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
@@ -364,7 +367,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
     } else if (skin === "hinata" && image !== characterImages.hinata) {
       // One crop across idle and both walks keeps her centered and on the floor.
       const pixelScale = height / 248;
-      ctx.drawImage(image, 51, 5, 151, 248, -77 * pixelScale, 4 * scale - height, 151 * pixelScale, height);
+      ctx.drawImage(image, 51, 5, 152, 248, -77 * pixelScale, 4 * scale - height, 152 * pixelScale, height);
     } else {
       // The supplied stills are kept as loading fallbacks.
       const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS[skin].crop;

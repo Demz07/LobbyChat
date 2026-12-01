@@ -1463,7 +1463,7 @@ test('Hinata uses all supplied idle frames in order and while walk frames load',
     drawPixelSprite(recorder, 'hinata', {time:4 * HINATA_IDLE_FRAME_MS, moving:true, facing:1, scale:10});`);
   for (let i = 0; i < 10; i++) {
     assert.equal(draws[i][0].src, `assets/frames/hinata/idle-${i % 9}.png`);
-    assert.deepEqual(Array.from(draws[i].slice(1,5)), [51, 5, 151, 248]);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [51, 5, 152, 248]);
     assert.deepEqual(Array.from(draws[i].slice(5)), Array.from(draws[0].slice(5)));
     assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
     assert.equal(draws[i][8], 165);
@@ -1506,7 +1506,7 @@ test('Hinata uses the supplied right walk frames without mirroring and falls bac
     drawPixelSprite(recorder, 'hinata', {time:0, moving:true, facing:1, scale:10});`);
   for (let i = 0; i < 10; i++) {
     assert.equal(calls[i][0].src, `assets/frames/hinata/walk-right-${i % 9}.png`);
-    assert.deepEqual(Array.from(calls[i].slice(1,5)), [51, 5, 151, 248]);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [51, 5, 152, 248]);
     assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
     assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
     assert.deepEqual(Array.from(scales[i]), [1, 1]);
@@ -1518,38 +1518,43 @@ test('Hinata uses the supplied right walk frames without mirroring and falls bac
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
 });
 
-test('Hinata uses all supplied left-facing walk frames without mirroring and returns to idle', () => {
+test('Hinata uses the supplied GIF left-walk frames and original timing without mirroring', () => {
   const {run, sandbox} = loadApp();
+  assert.equal(run('HINATA_LEFT_WALK_FRAME_MS'), 200);
+  const original = fs.readFileSync('assets/frames/hinata/walk-left-source.gif');
+  assert.equal(require('node:crypto').createHash('sha256').update(original).digest('hex'), 'b9271a0714c8683667e5ba9bc3ae8e7704018d994aeaf6663d57581a7516c273');
   const hashes = [
-    '71a1125f269d0920cc280b77a36713ae24625338eac2c1d165041258653d2753',
-    'f713e523890f44fb9075c243dca31358469196fc4d219d77b807f963af5176af',
-    '622eeeaac3dc6eac5e3ed73f8bfdeaee8e30f0af9cdf4ca0f6f36ca4d45cce29',
-    'b362e5d6a9406956f85d7d18b149cfa8091b3301edf345a148f7b5b85596b32e',
-    '59ee07bbdc0ce0b67b550e1364a63162d6e8ffe42469878a146ca2fc7150264d',
-    'b33e194553d96e7ca203d7d4b74ff9e7350d2c7f42be65820385d26ea79f8ecb',
-    '97fdceee05105aeec7df2404fc9be15c00f16c2d4ddfd0a30d9aaaae3139d0ca',
-    '9a349f7197b8585df9d6b309d2be5a0070ed6eb4d2f6cec4ca7547151508eef0',
-    '334a9ea8b411831e42dc5aafcd96643f8de640f3532769a80b3ec3c37c62e80e',
+    'e30285e2995c65f1f5d655d34e442786dd96960b9747f300ce10de933f0d907d',
+    'ae87fda73fc50fdde8a2f849f55e418161178e4dda6c2668cad13624ef09df10',
+    '22ed7cac487829f33d426532e285677c92a76587085ec04e53c518ceedcfb59f',
+    'f8b30340e5a97c1672c4a9dac0f8fea59e949867e023372c9a79df6238ec5939',
+    '657e880d2e0ae7a2e39cf0dc8832a81e5279f374ce5d069a1fd3d9cb35280b1e',
+    '86449c4270bd283794be24c833b2c8926a5035bff57813bab85e56f6a87efc5d',
+    'e091f2f67acfae7582fe33d1def33c5f07fcc546b2a2b02a5c376c192fc9a301',
+    '73d69ccb72cd701062af715637d3b6317d077f2e00b92fb73045dd7cd4ad2ae8',
+    'fac85ac53eea5bd9980e6b7ec263a99e848e1cb94f911a0055de1688a7b0946e',
   ];
   for (let i = 0; i < 9; i++) {
-    const png = fs.readFileSync(`assets/frames/hinata/walk-left-${i}.png`);
+    const png = fs.readFileSync(`assets/frames/hinata/walk-left-gif-${i}.png`);
     assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
     assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
-    assert.equal(run(`hinataWalkLeftFrames[${i}].src`), `assets/frames/hinata/walk-left-${i}.png`);
+    assert.equal(run(`hinataWalkLeftFrames[${i}].src`), `assets/frames/hinata/walk-left-gif-${i}.png`);
   }
   const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
   run(`hinataIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     hinataWalkLeftFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     hinataWalkRightFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
-    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'hinata', {time:i * HINATA_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'hinata', {time:i * HINATA_LEFT_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
     drawPixelSprite(recorder, 'hinata', {time:4 * HINATA_WALK_FRAME_MS, moving:true, facing:1, scale:10});
     drawPixelSprite(recorder, 'hinata', {time:0, moving:false, facing:-1, scale:10});
     hinataWalkLeftFrames[0].complete = false;
-    drawPixelSprite(recorder, 'hinata', {time:0, moving:true, facing:-1, scale:10});`);
+    drawPixelSprite(recorder, 'hinata', {time:0, moving:true, facing:-1, scale:10});
+    hinataWalkLeftFrames[0].complete = true;
+    for (const time of [0, 199, 200, 1799, 1800]) drawPixelSprite(recorder, 'hinata', {time, moving:true, facing:-1, scale:10});`);
   for (let i = 0; i < 10; i++) {
-    assert.equal(calls[i][0].src, `assets/frames/hinata/walk-left-${i % 9}.png`);
-    assert.deepEqual(Array.from(calls[i].slice(1,5)), [51, 5, 151, 248]);
+    assert.equal(calls[i][0].src, `assets/frames/hinata/walk-left-gif-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [51, 5, 152, 248]);
     assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
     assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
     assert.deepEqual(Array.from(scales[i]), [1, 1]);
@@ -1560,6 +1565,7 @@ test('Hinata uses all supplied left-facing walk frames without mirroring and ret
   for (const i of [10, 11, 12]) assert.deepEqual(Array.from(scales[i]), [1, 1]);
   assert.deepEqual(Array.from(calls[10].slice(1)), Array.from(calls[0].slice(1)));
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
+  assert.deepEqual(calls.slice(13).map(call => call[0].src), [0,0,1,8,0].map(i => `assets/frames/hinata/walk-left-gif-${i}.png`));
 });
 
 test('each player has a separate local idle phase for every avatar without changing walking timing', () => {
