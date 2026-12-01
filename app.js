@@ -27,135 +27,88 @@ async function getPeerConfig() {
 }
 
 // ==========================================
-// 2. PIXEL SPRITES, SKINS & ANIMATIONS
+// 2. CHARACTERS
 // ==========================================
-const SKINS = ["boy", "girl", "cat", "frog", "angel", "devil", "scarf", "snowman", "reindeer"];
-
-// Generated, transparent character sprites. The drawn sprites remain as a
-// fallback until the images have loaded (or if an asset is unavailable).
-const characterImages = Object.fromEntries(SKINS.map(skin => {
+const SKINS = ["boy", "girl"];
+const EMOTE_NAMES = ["heart", "happy", "sad", "angry"];
+const EMOTE_DURATION_MS = 2400;
+const emoteImages = Object.fromEntries(EMOTE_NAMES.map(name => {
   const image = new Image();
-  image.src = `assets/sprites/${skin}.png`;
-  return [skin, image];
+  image.src = `assets/emotes/${name}.png`;
+  return [name, image];
 }));
-const SPRITE_STATES = ["idle", "walk", "sit", "wave", "love", "mad", "dance", "sleep"];
-const EMOTES = ["sit", "wave", "love", "mad", "dance", "sleep"];
-const emoteImages = Object.fromEntries(EMOTES.map(emote => {
+// The supplied Boy frames share a transparent 256px canvas. Keep a common
+// crop and baseline across idle and walk, preserving every original frame.
+const BOY_IDLE_FRAME_MS = 150;
+const GIRL_IDLE_FRAME_MS = 150;
+const BOY_WALK_FRAME_MS = 110;
+const GIRL_WALK_FRAME_MS = 110;
+const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
-  image.src = `assets/emotes/${emote}.png`;
-  return [emote, image];
-}));
-
-// A 16 x 20 pixel base gives every character a shared silhouette, while the
-// palettes, hairstyles and accessories make each outfit immediately distinct.
-const CHARACTER_FRAME = [
-  ".....111111.....",
-  "...1122222211...",
-  "..122222222221..",
-  ".1222222222221..",
-  ".1222222222221..",
-  ".1222222222221..",
-  ".1222222222221..",
-  ".1222222222331..",
-  "..12222222331...",
-  "...111111111....",
-  "....1444441.....",
-  "...144444441....",
-  "..14444444441...",
-  "..14444445541...",
-  "..14444445541...",
-  "..11444445511...",
-  "....1441141.....",
-  "....1441141.....",
-  "....111..11.....",
-  "................",
-];
-
-const CHARACTER_PALETTES = {
-  boy:      ["#f6c6a4", "#dc977f", "#61b4a9", "#438c86"],
-  girl:     ["#f9cba8", "#e6a18e", "#ef8581", "#c85f6a"],
-  cat:      ["#fcfaf0", "#b8c7d0", "#e5b878", "#c9905d"],
-  frog:     ["#fcfaf0", "#b8c7d0", "#81bc78", "#599962"],
-  angel:    ["#fcfaf0", "#b8c7d0", "#e6d9f3", "#b8a9d4"],
-  devil:    ["#fcfaf0", "#b8c7d0", "#e8847d", "#bd5e62"],
-  scarf:    ["#fcfaf0", "#b8c7d0", "#f6f5ec", "#bdcbd0"],
-  snowman:  ["#fcfaf0", "#b8c7d0", "#f6f5ec", "#bdcbd0"],
-  reindeer: ["#fcfaf0", "#b8c7d0", "#f6f5ec", "#bdcbd0"],
+  image.src = `assets/frames/boy/idle-${index}.png`;
+  return image;
+});
+const boyWalkFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/boy/walk-${index}.png`;
+  return image;
+});
+const girlIdleFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/girl/idle-${index}.png`;
+  return image;
+});
+const girlWalkFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/girl/walk-${index}.png`;
+  return image;
+});
+const characterImages = {
+  boy: boyIdleFrames[0],
+  girl: girlIdleFrames[0],
+};
+// Picker portraits are separate from the in-room sprites.
+const boyPreviewImage = new Image();
+boyPreviewImage.src = "assets/boy-preview.png";
+const girlPreviewImage = new Image();
+girlPreviewImage.src = "assets/girl-preview.png";
+const PICKER_PORTRAITS = {
+  boy: { image: boyPreviewImage, crop: [306, 112, 613, 1080] },
+  girl: { image: girlPreviewImage, crop: [272, 13, 692, 1241] },
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
-  const { pose = "idle", expression = "normal", bobY = 0, facing = 1, scale = 2.5, frame: frameIndex = 0 } = options;
-  const image = characterImages[skin];
-  if (image && image.complete && image.naturalWidth && image.naturalHeight) {
-    const row = Math.max(0, SPRITE_STATES.indexOf(pose));
-    const column = ((Math.floor(frameIndex) % 4) + 4) % 4;
-    ctx.save();
-    ctx.scale(facing, 1);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, column * 64, row * 96, 64, 96,
-      -8 * scale, -18 * scale, 16 * scale, 24 * scale);
-    ctx.restore();
-    return;
+  const { facing = 1, scale = 2.5, time = 0, moving = false } = options;
+  let image = characterImages[skin] || characterImages.boy;
+  if (skin === "boy") {
+    const frames = moving ? boyWalkFrames : boyIdleFrames;
+    const frameMs = moving ? BOY_WALK_FRAME_MS : BOY_IDLE_FRAME_MS;
+    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const frame = frames[index];
+    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+  } else if (skin === "girl") {
+    const frames = moving ? girlWalkFrames : girlIdleFrames;
+    const frameMs = moving ? GIRL_WALK_FRAME_MS : GIRL_IDLE_FRAME_MS;
+    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const frame = frames[index];
+    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   }
-  const colors = CHARACTER_PALETTES[skin] || CHARACTER_PALETTES.scarf;
-  const palette = { "1": "#293548", "2": colors[0], "3": colors[1], "4": colors[2], "5": colors[3] };
-  const frame = CHARACTER_FRAME.map(row => row.split(""));
-  if (pose === "walk") {
-    frame[16] = "..111441.1411...".split("");
-    frame[17] = "..14411...1441..".split("");
-    frame[18] = "..1111....1111..".split("");
-  } else if (pose === "sit" || pose === "sleep") {
-    frame[16] = "..14444444441...".split("");
-    frame[17] = "..14441144441...".split("");
-    frame[18] = "..1111..11111...".split("");
-  }
+  if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
-  ctx.scale(facing * scale, scale);
-  const shift = pose === "idle" ? Math.round(bobY) : 0;
-  const px = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x - 8, y - 14 + (y < 10 ? shift : 0), w, h); };
-  frame.forEach((row, y) => row.forEach((color, x) => {
-    if (palette[color]) px(x, y, 1, 1, palette[color]);
-  }));
-
-  // Eyes, cheeks, collar and a small highlight add expression at pixel scale.
-  const dark = "#293548";
-  const eyeY = expression === "blink" || expression === "sleep" ? 6 : 5;
-  px(4, eyeY, 1, expression === "normal" || expression === "mad" ? 2 : 1, dark);
-  px(10, eyeY, 1, expression === "normal" || expression === "mad" ? 2 : 1, dark);
-  if (expression === "mad") { px(3, 4, 2, 1, dark); px(10, 4, 2, 1, dark); }
-  px(3, 7, 1, 1, "#eea7a2"); px(11, 7, 1, 1, "#eea7a2");
-  px(7, 8, 1, 1, colors[1]);
-  px(6, 10, 3, 1, "#fff9e8");
-  px(6, 12, 1, 2, colors[3]);
-  if (pose === "wave") { px(13, 9, 2, 1, dark); px(14, 7, 1, 3, dark); px(14, 8, 1, 1, colors[0]); }
-
-  if (skin === "boy" || skin === "girl") {
-    const hair = skin === "boy" ? "#80515a" : "#edbf58";
-    const highlight = skin === "boy" ? "#b5766b" : "#ffe18a";
-    px(3, 1, 9, 1, dark); px(2, 2, 11, 2, hair);
-    px(2, 4, 3, 1, hair); px(5, 4, 2, 1, hair); px(10, 4, 3, 1, hair);
-    px(4, 2, 5, 1, highlight);
-    if (skin === "girl") { px(1, 2, 2, 6, dark); px(1, 3, 1, 4, hair); px(11, 2, 2, 2, "#e9827d"); }
-  } else if (skin === "cat") {
-    px(2, -1, 3, 3, dark); px(10, -1, 3, 3, dark);
-    px(3, 0, 1, 2, "#ef9a9b"); px(11, 0, 1, 2, "#ef9a9b");
-    px(13, 14, 1, 3, dark); px(14, 12, 1, 3, dark);
-  } else if (skin === "frog") {
-    px(2, -1, 4, 3, dark); px(9, -1, 4, 3, dark);
-    px(3, 0, 2, 2, "#87cb7a"); px(10, 0, 2, 2, "#87cb7a");
-    px(4, 0, 1, 1, dark); px(10, 0, 1, 1, dark); px(3, 2, 9, 1, "#87cb7a");
-  } else if (skin === "angel") {
-    px(4, -3, 7, 1, dark); px(3, -2, 9, 1, "#e6ae51"); px(5, -2, 5, 1, "#ffeb95");
-  } else if (skin === "devil") {
-    px(2, -2, 2, 4, dark); px(11, -2, 2, 4, dark);
-    px(2, -2, 1, 3, "#dd6b6b"); px(12, -2, 1, 3, "#dd6b6b");
-  } else if (skin === "scarf" || skin === "snowman") {
-    px(3, 9, 9, 2, "#9f3e59"); px(4, 9, 7, 1, "#e17c85");
-    if (skin === "scarf") px(4, 11, 2, 4, "#9f3e59");
-    else { px(7, 7, 4, 1, "#ef9a4c"); px(8, 12, 1, 1, dark); px(8, 15, 1, 1, dark); }
-  } else if (skin === "reindeer") {
-    px(3, -3, 1, 4, dark); px(1, -2, 3, 1, dark); px(11, -3, 1, 4, dark); px(11, -2, 3, 1, dark);
-    px(7, 7, 2, 2, "#cf5962");
+  // Idle faces forward; the supplied east-facing walk is mirrored for west.
+  ctx.scale(moving ? facing : 1, 1);
+  ctx.imageSmoothingEnabled = false;
+  if (skin === "boy") {
+    // Common union of the supplied idle and walk frames, with fixed baseline.
+    const width = 135 * 76 / 236;
+    ctx.drawImage(image, 61, 8, 135, 236,
+      -width * scale / 8, -15 * scale, width * scale / 4, 19 * scale);
+  } else {
+    // Shared bounds for all idle and walk frames, centered on the original
+    // canvas and anchored at the feet. Girl remains slightly shorter than Boy.
+    const height = 16.5 * scale;
+    const pixelScale = height / 250;
+    ctx.drawImage(image, 44, 2, 154, 250, -84 * pixelScale, 4 * scale - height, 154 * pixelScale, height);
   }
   ctx.restore();
 }
@@ -164,18 +117,16 @@ class Character {
   constructor(id, name, skin, x, y) {
     this.id = id;
     this.name = name || "PLAYER";
-    this.skin = skin || "boy";
+    this.skin = SKINS.includes(skin) ? skin : "boy";
     this.x = x;
     this.y = y;
     this.tx = x;
     this.ty = y;
     this.facing = 1;
-    this.animTimer = 0;
-    this.idleTick = 0;
-    this.emote = null; // null | 'sit' | 'wave' | 'love' | 'mad' | 'dance' | 'sleep'
-    this.emoteTimer = 0;
     this.bubbleText = "";
     this.bubbleTimer = 0;
+    this.emote = null;
+    this.emoteStartedAt = 0;
   }
 
   speak(text) {
@@ -183,20 +134,11 @@ class Character {
     this.bubbleTimer = 240;
   }
 
-  triggerEmote(emoteName) {
-    if (
-      this.emote === emoteName &&
-      ["sit", "sleep", "dance"].includes(emoteName)
-    ) {
-      this.emote = null;
-      this.emoteTimer = 0;
-      return;
-    }
-    this.emote = emoteName;
-    // 'sit', 'sleep', 'dance' persist until cancelled or moved; burst emotes auto-clear
-    this.emoteTimer = ["sit", "sleep", "dance"].includes(emoteName)
-      ? 999999
-      : 160;
+  showEmote(name) {
+    if (!EMOTE_NAMES.includes(name)) return false;
+    this.emote = name;
+    this.emoteStartedAt = Date.now();
+    return true;
   }
 
   update() {
@@ -205,112 +147,83 @@ class Character {
     const dist = Math.hypot(dx, dy);
 
     if (dist > 2) {
-      // Moving cancels persistent emotes
-      if (this.emote) {
-        this.emote = null;
-        this.emoteTimer = 0;
-      }
       this.x += (dx / dist) * 2.2;
       this.y += (dy / dist) * 2.2;
-      this.animTimer++;
       if (dx !== 0) this.facing = dx > 0 ? 1 : -1;
-    } else {
-      this.animTimer = 0;
-      this.idleTick++;
-    }
-
-    if (this.emoteTimer > 0) {
-      this.emoteTimer--;
-      if (this.emoteTimer === 0) this.emote = null;
     }
 
     if (this.bubbleTimer > 0) this.bubbleTimer--;
   }
 
-  draw(ctx) {
+  draw(ctx, time = 0) {
     ctx.save();
-    const isMoving = Math.hypot(this.tx - this.x, this.ty - this.y) > 2;
-    const pose = isMoving ? "walk" : (this.emote || "idle");
-    const ticks = isMoving ? this.animTimer : this.idleTick;
-    const frameDuration = pose === "idle" || pose === "sleep" ? 16 : 8;
-    const frame = Math.floor(ticks / frameDuration) % 4;
-    ctx.translate(Math.round(this.x), Math.round(this.y));
+    const scale = characterScale(canvas.height);
+    ctx.translate(Math.round(this.x), Math.round(floorY(canvas.width, canvas.height)));
 
     // Ground shadow stays anchored beneath the sprite.
-    ctx.fillStyle = "#6c947d88";
-    ctx.fillRect(-14, 14, 28, 5);
+    ctx.fillStyle = "rgba(26, 24, 36, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(0, 4.15 * scale, 4.5 * scale, Math.max(1, 0.55 * scale), 0, 0, Math.PI * 2);
+    ctx.fill();
 
     // Name Tag below feet
     ctx.font = '8px "Silkscreen", monospace';
     ctx.textAlign = "center";
     const nameWidth = ctx.measureText(this.name).width + 10;
     ctx.fillStyle = "#293548";
-    ctx.fillRect(-nameWidth / 2, 19, nameWidth, 13);
+    ctx.fillRect(-nameWidth / 2, 4.9 * scale + 4, nameWidth, 13);
     ctx.fillStyle = "#fff9e8";
-    ctx.fillText(this.name, 0, 28);
+    ctx.fillText(this.name, 0, 4.9 * scale + 13);
 
     drawPixelSprite(ctx, this.skin, {
-      pose,
-      frame,
       facing: this.facing,
-      scale: 2.5,
+      scale,
+      time,
+      moving: Math.hypot(this.tx - this.x, this.ty - this.y) > 2,
     });
 
-    // Floating Emote Particles
-    if (this.emote && !isMoving) {
-      this.drawEmoteParticle(ctx);
-    }
+    // Keep text/voice bubbles readable even when an emote is active.
+    const hasTextBubble = this.bubbleTimer > 0 && this.bubbleText;
+    const hasVoiceBubble = !hasTextBubble && isVoiceActive(this.id, time);
+    if (hasTextBubble) this.drawSpeechBubble(ctx);
+    else if (hasVoiceBubble) this.drawSpeechBubble(ctx, time, true);
 
-    // Speech Bubble
-    if (this.bubbleTimer > 0 && this.bubbleText) {
-      this.drawSpeechBubble(ctx);
-    }
-
+    this.drawEmote(ctx, scale, !!(hasTextBubble || hasVoiceBubble));
     ctx.restore();
   }
 
-  drawEmoteParticle(ctx) {
-    ctx.save();
-    const floatY = -64 - Math.sin(this.idleTick * 0.12) * 4;
-    ctx.font = '12px "Silkscreen", monospace';
-    ctx.textAlign = "center";
-
+  drawEmote(ctx, scale, hasBubble = false) {
+    if (!this.emote) return;
+    const elapsed = Date.now() - this.emoteStartedAt;
+    if (elapsed >= EMOTE_DURATION_MS) { this.emote = null; return; }
     const image = emoteImages[this.emote];
-    if (image && image.complete && image.naturalWidth && image.naturalHeight) {
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, -12, floatY - 20, 24, 24);
-    } else if (this.emote === "sit") {
-      ctx.fillStyle = "#64748b";
-      ctx.fillText("SIT", 0, floatY);
-    } else if (this.emote === "love") {
-      ctx.fillStyle = "#f43f5e";
-      ctx.fillText("♥", 0, floatY);
-    } else if (this.emote === "mad") {
-      ctx.fillStyle = "#ef4444";
-      ctx.fillText("💢", 14, -30 + (this.idleTick % 6 < 3 ? -1 : 1));
-    } else if (this.emote === "dance") {
-      ctx.fillStyle = "#0ea5e9";
-      ctx.fillText("♪", Math.sin(this.idleTick * 0.15) * 14, floatY);
-    } else if (this.emote === "sleep") {
-      ctx.font = '10px "Silkscreen", monospace';
-      ctx.fillStyle = "#64748b";
-      const zY = -28 - (this.idleTick % 45) * 0.4;
-      ctx.fillText("zZ", 12, zY);
-    } else if (this.emote === "wave") {
-      ctx.fillStyle = "#f59e0b";
-      ctx.fillText("✦", 16, floatY + 6);
-    }
+    if (!image || !image.complete || !image.naturalWidth) return;
+    // Pop above the head; move beside it while a chat/voice bubble is shown.
+    const size = Math.max(22, Math.min(46, scale * 3));
+    const offset = Math.max(20, 6 * scale);
+    const center = hasBubble ? (this.x + offset + size / 2 > canvas.width - 2 ? -offset : offset) : 0;
+    const x = Math.max(2 - this.x, Math.min(center - size / 2, canvas.width - this.x - size - 2));
+    const pop = Math.min(1, Math.max(0, elapsed) / 160);
+    const desiredY = hasBubble ? -13 * scale - size / 2 : -15 * scale - size - 3;
+    const y = Math.max(2 - floorY(canvas.width, canvas.height), desiredY - 4 * pop);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = Math.min(1, (EMOTE_DURATION_MS - elapsed) / 300);
+    const drawSize = size * (0.65 + 0.35 * pop);
+    ctx.drawImage(image, x + (size - drawSize) / 2, y + (size - drawSize) / 2, drawSize, drawSize);
     ctx.restore();
   }
 
-  drawSpeechBubble(ctx) {
+  drawSpeechBubble(ctx, time = 0, voice = false) {
     ctx.save();
     ctx.font = '9px "Silkscreen", monospace';
     const txt = this.bubbleText;
-    const w = Math.min(Math.max(ctx.measureText(txt).width + 16, 42), 180);
+    const w = voice ? 42 : Math.min(Math.max(ctx.measureText(txt).width + 16, 42), 180);
     const h = 24;
-    const bx = -w / 2;
-    const by = -90;
+    // Keep the bubble inside the scene, including when a player is at an edge.
+    const bx = Math.max(2 - this.x, Math.min(-w / 2, canvas.width - this.x - w - 4));
+    const by = Math.max(2 - floorY(canvas.width, canvas.height), -15 * characterScale(canvas.height) - h - 4);
+    const tailX = Math.max(bx + 4, Math.min(0, bx + w - 4));
 
     ctx.fillStyle = "#000";
     ctx.fillRect(bx + 3, by + 3, w, h);
@@ -321,21 +234,30 @@ class Character {
     ctx.fillRect(bx + 2, by + 2, w - 4, h - 4);
 
     ctx.fillStyle = "#000";
-    ctx.fillRect(-3, by + h, 6, 4);
-    ctx.fillRect(-1, by + h + 4, 3, 3);
+    ctx.fillRect(tailX - 3, by + h, 6, 4);
+    ctx.fillRect(tailX - 1, by + h + 4, 3, 3);
     ctx.fillStyle = "#fff";
-    ctx.fillRect(-1, by + h, 3, 4);
+    ctx.fillRect(tailX - 1, by + h, 3, 4);
 
     ctx.fillStyle = "#000";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(txt, 0, by + h / 2 + 1);
+    if (voice) {
+      // Three dots pulse in sequence while speech is detected.
+      const activeDot = Math.floor(time / 250) % 3;
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i === activeDot ? "#34303c" : "#b9b3b6";
+        ctx.fillRect(bx + w / 2 + (i - 1) * 8 - 2, by + h / 2 - 2, 4, 4);
+      }
+    } else {
+      ctx.fillText(txt, bx + w / 2, by + h / 2 + 1);
+    }
     ctx.restore();
   }
 }
 
 // ==========================================
-// 3. MENU & ANIMATED AVATAR PREVIEW
+// 3. MENU & AVATAR PREVIEW
 // ==========================================
 let skinIndex = 0;
 let selectedSkin = SKINS[skinIndex];
@@ -345,7 +267,6 @@ const skinLabel = document.getElementById("skinLabel");
 const joinCodeInput = document.getElementById("joinCodeInput");
 const menuStatus = document.getElementById("menuStatus");
 
-let previewTick = 0;
 function updatePreviewLabel() {
   selectedSkin = SKINS[skinIndex];
   skinLabel.textContent = selectedSkin.toUpperCase();
@@ -364,7 +285,7 @@ document.getElementById("nextSkinBtn").onclick = () => {
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get("room")) {
   joinCodeInput.value = urlParams.get("room").toUpperCase();
-  menuStatus.style.color = "#0ea5e9";
+  menuStatus.style.color = "#e4c5ae";
   menuStatus.textContent = "INVITE DETECTED! CLICK JOIN.";
 }
 
@@ -375,21 +296,26 @@ let activePeer = null;
 let isHost = false;
 let roomMode = "1on1";
 let roomId = "";
-let environment = "meadow";
-const ENVIRONMENTS = ["meadow", "garden", "snow"];
-const environmentSelect = document.getElementById("environmentSelect");
-
+// Only the host changes the shared background.
+let environment = "night";
+const ENVIRONMENTS = {
+  night: { src: "assets/lofi-night.png", width: 1672, height: 941 },
+  sunset: { src: "assets/lofi-sunset.png", width: 1672, height: 941 },
+};
+const backgroundSelect = document.getElementById("backgroundSelect");
 function setEnvironment(value) {
-  if (!ENVIRONMENTS.includes(value)) return;
+  if (!Object.hasOwn(ENVIRONMENTS, value)) return false;
   environment = value;
-  environmentSelect.value = value;
-  document.getElementById("environmentName").textContent = value === "snow" ? "SNOW DAY" : value.toUpperCase();
+  backgroundSelect.value = value;
+  resizeCanvas();
+  return true;
 }
-environmentSelect.addEventListener("change", () => {
-  if (!isHost || !localPlayer) return;
-  setEnvironment(environmentSelect.value);
-  broadcastToGuests({ type: "environment", environment });
+backgroundSelect.addEventListener("change", () => {
+  if (!isHost || !localPlayer) { backgroundSelect.value = environment; return; }
+  if (setEnvironment(backgroundSelect.value)) broadcastToGuests({ type: "environment", environment });
 });
+// The selector overlays the scene; changing it must not move the character.
+document.getElementById("backgroundControl").addEventListener("pointerdown", event => event.stopPropagation());
 let myId = "";
 
 let localPlayer = null;
@@ -402,8 +328,51 @@ let silentStream = null;
 let isMuted = false;
 const activeMediaCalls = {};
 const audioEls = {};
+// Audio is analysed locally; no raw audio or speaking-state messages are sent.
+let voiceAudioContext = null;
+const voiceMonitors = {};
 
 const menuScreen = document.getElementById("menu-screen");
+const loadingScreen = document.getElementById("loading-screen");
+const loadingTitle = document.getElementById("loadingTitle");
+const loadingDetail = document.getElementById("loadingDetail");
+const loadingCanvas = document.getElementById("loadingCanvas");
+const loadingCtx = loadingCanvas.getContext("2d");
+let pendingRoomAttempt = null;
+
+function beginRoomAttempt(kind, code = "") {
+  if (pendingRoomAttempt) return null;
+  const attempt = { kind, peer: null, timer: null };
+  pendingRoomAttempt = attempt;
+  menuStatus.textContent = "";
+  menuScreen.style.display = "none";
+  loadingTitle.textContent = kind === "create" ? "PREPARING YOUR ROOM" : "JOINING YOUR ROOM";
+  loadingDetail.textContent = kind === "create" ? "Finding a cozy spot for you" : `Connecting to ${code}`;
+  loadingScreen.hidden = false;
+  attempt.timer = setTimeout(() => failRoomAttempt(attempt, kind === "create" ? "COULD NOT CREATE ROOM. TRY AGAIN." : "ROOM NOT FOUND. TRY AGAIN."), 15000);
+  return attempt;
+}
+
+function finishRoomAttempt(attempt) {
+  if (pendingRoomAttempt !== attempt) return false;
+  clearTimeout(attempt.timer);
+  pendingRoomAttempt = null;
+  loadingScreen.hidden = true;
+  return true;
+}
+
+function failRoomAttempt(attempt, message) {
+  if (!finishRoomAttempt(attempt)) return;
+  // Invalidate the attempt before destroying the peer; close/error events can
+  // fire synchronously and must not affect a later retry.
+  if (activePeer === attempt.peer) activePeer = null;
+  guestConn = null;
+  localPlayer = null;
+  if (attempt.peer) attempt.peer.destroy();
+  menuScreen.style.display = "flex";
+  menuStatus.style.color = "#f2aaa3";
+  menuStatus.textContent = message;
+}
 const roomScreen = document.getElementById("room-screen");
 const menuHeaderInfo = document.getElementById("menu-header-info");
 const roomHeaderInfo = document.getElementById("room-header-info");
@@ -413,13 +382,15 @@ const roomCodeBtn = document.getElementById("roomCodeBtn");
 const micBtn = document.getElementById("micBtn");
 
 function enterRoomUI() {
+  loadingScreen.hidden = true;
+  document.getElementById("pixel-window").classList.add("in-room");
   menuScreen.style.display = "none";
   menuHeaderInfo.style.display = "none";
   roomScreen.style.display = "flex";
   roomHeaderInfo.style.display = "flex";
   roomControls.style.display = "flex";
-  document.getElementById("environment-control").style.display = isHost ? "block" : "none";
-  document.getElementById("environment-guest").style.display = isHost ? "none" : "block";
+  backgroundSelect.disabled = !isHost;
+  backgroundSelect.title = isHost ? "Choose the room background" : "The host chooses the room background";
   resizeCanvas();
   updateHeaderInfo();
 }
@@ -428,32 +399,45 @@ function updateHeaderInfo() {
   const count = 1 + Object.keys(remotePlayers).length;
   modeBadge.textContent =
     roomMode === "1on1" ? `1v1(${count}/2)` : `GRP(${count})`;
-  modeBadge.style.background = roomMode === "1on1" ? "#38bdf8" : "#4ade80";
   roomCodeBtn.textContent = `${roomId} [COPY]`;
 }
 
-roomCodeBtn.onclick = () => {
+roomCodeBtn.onclick = async () => {
   const shareUrl = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
-  navigator.clipboard.writeText(shareUrl);
-  roomCodeBtn.textContent = "COPIED!";
-  setTimeout(updateHeaderInfo, 1200);
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("Clipboard unavailable");
+    await navigator.clipboard.writeText(shareUrl);
+    roomCodeBtn.textContent = "LINK COPIED";
+  } catch (_) {
+    // The code remains visible and usable even without clipboard permission.
+    roomCodeBtn.textContent = `${roomId} (SHARE CODE)`;
+  }
+  setTimeout(updateHeaderInfo, 2000);
 };
 
 document.getElementById("create1v1Btn").onclick = () => startHost("1on1");
 document.getElementById("createGroupBtn").onclick = () => startHost("group");
 
 async function startHost(mode) {
-  menuStatus.style.color = "#333";
-  menuStatus.textContent = "CREATING ROOM...";
+  const attempt = beginRoomAttempt("create");
+  if (!attempt) return;
   isHost = true;
   roomMode = mode;
   roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
-  const hostPeerId = `pixellobby-${roomId}-host`;
+  const hostPeerId = `lofichat-${roomId}-host`;
 
-  const peerConfig = await getPeerConfig();
-  activePeer = new Peer(hostPeerId, peerConfig);
+  let peerConfig;
+  try {
+    peerConfig = await getPeerConfig();
+    if (pendingRoomAttempt !== attempt) return;
+    activePeer = attempt.peer = new Peer(hostPeerId, peerConfig);
+  } catch (_) {
+    failRoomAttempt(attempt, "COULD NOT CREATE ROOM. TRY AGAIN.");
+    return;
+  }
 
   activePeer.on("open", (id) => {
+    if (!finishRoomAttempt(attempt)) return;
     myId = id;
     const myName = (
       document.getElementById("nameInput").value.trim() || "HOST"
@@ -465,11 +449,12 @@ async function startHost(mode) {
       myName,
       selectedSkin,
       canvas.width / 2,
-      canvas.height / 2,
+      floorY(canvas.width, canvas.height),
     );
   });
 
   activePeer.on("connection", (conn) => {
+    if (activePeer !== attempt.peer) return;
     if (roomMode === "1on1" && Object.keys(hostConns).length >= 1) {
       conn.on("open", () => {
         conn.send({ type: "room_full" });
@@ -490,11 +475,13 @@ async function startHost(mode) {
     });
   });
 
-  activePeer.on("call", handleIncomingCall);
+  activePeer.on("call", call => {
+    if (activePeer === attempt.peer) handleIncomingCall(call);
+  });
 
   activePeer.on("error", (err) => {
-    menuStatus.style.color = "#ef4444";
-    menuStatus.textContent = "ERR: " + err.type;
+    if (pendingRoomAttempt === attempt) failRoomAttempt(attempt, "COULD NOT CREATE ROOM. TRY AGAIN.");
+    else if (activePeer === attempt.peer) console.warn("Room connection error", err);
   });
 }
 
@@ -510,7 +497,7 @@ function handleHostData(conn, d) {
     }
     if (hostConns[pid]) return;
     hostConns[pid] = conn;
-    remotePlayers[pid] = new Character(pid, d.name, d.skin, d.x, d.y);
+    remotePlayers[pid] = new Character(pid, d.name, d.skin, fromRoomX(d.x), floorY(canvas.width, canvas.height));
     updateHeaderInfo();
 
     const playersSnapshot = [
@@ -518,9 +505,8 @@ function handleHostData(conn, d) {
         id: myId,
         name: localPlayer.name,
         skin: localPlayer.skin,
-        x: localPlayer.x,
+        x: toRoomX(localPlayer.x),
         y: localPlayer.y,
-        emote: localPlayer.emote,
       },
     ];
     Object.values(remotePlayers).forEach((p) => {
@@ -529,9 +515,8 @@ function handleHostData(conn, d) {
           id: p.id,
           name: p.name,
           skin: p.skin,
-          x: p.x,
+          x: toRoomX(p.x),
           y: p.y,
-          emote: p.emote,
         });
       }
     });
@@ -551,14 +536,14 @@ function handleHostData(conn, d) {
 
     if (localStream) callPeer(pid);
   } else if (d.type === "move" && remotePlayers[pid]) {
-    remotePlayers[pid].tx = d.tx;
-    remotePlayers[pid].ty = d.ty;
+    remotePlayers[pid].tx = fromRoomX(d.tx);
+    remotePlayers[pid].ty = floorY(canvas.width, canvas.height);
     broadcastToGuests({ type: "move", peerId: pid, tx: d.tx, ty: d.ty }, pid);
   } else if (d.type === "chat" && remotePlayers[pid]) {
     remotePlayers[pid].speak(d.text);
     broadcastToGuests({ type: "chat", peerId: pid, text: d.text }, pid);
-  } else if (d.type === "emote" && remotePlayers[pid]) {
-    remotePlayers[pid].triggerEmote(d.emote);
+  } else if (d.type === "emote" && remotePlayers[pid] && remotePlayers[pid].showEmote(d.emote)) {
+    // Identify the sender from the connection, not the supplied payload.
     broadcastToGuests({ type: "emote", peerId: pid, emote: d.emote }, pid);
   }
 }
@@ -572,78 +557,81 @@ function broadcastToGuests(payload, excludePeerId = null) {
 document.getElementById("joinBtn").onclick = async () => {
   const code = joinCodeInput.value.trim().toUpperCase();
   if (!code || code.length < 3) {
-    menuStatus.style.color = "#ef4444";
+    menuStatus.style.color = "#f2aaa3";
     menuStatus.textContent = "ENTER A VALID ROOM CODE!";
     return;
   }
 
-  menuStatus.style.color = "#333";
-  menuStatus.textContent = `JOINING ${code}...`;
+  const attempt = beginRoomAttempt("join", code);
+  if (!attempt) return;
   isHost = false;
   roomId = code;
 
-  const peerConfig = await getPeerConfig();
-  activePeer = new Peer(peerConfig);
+  let peerConfig;
+  try {
+    peerConfig = await getPeerConfig();
+    if (pendingRoomAttempt !== attempt) return;
+    activePeer = attempt.peer = new Peer(peerConfig);
+  } catch (_) {
+    failRoomAttempt(attempt, "COULD NOT CONNECT. TRY AGAIN.");
+    return;
+  }
 
   activePeer.on("open", (id) => {
+    if (pendingRoomAttempt !== attempt) return;
     myId = id;
     const myName = (
       document.getElementById("nameInput").value.trim() || "GUEST"
     ).toUpperCase();
-    guestConn = activePeer.connect(`pixellobby-${roomId}-host`, {
-      reliable: true,
-    });
+    try {
+      guestConn = activePeer.connect(`lofichat-${roomId}-host`, { reliable: true });
+    } catch (_) {
+      failRoomAttempt(attempt, "COULD NOT CONNECT. TRY AGAIN.");
+      return;
+    }
 
     let welcomed = false;
-    const timeout = setTimeout(() => {
-      if (!welcomed) {
-        menuStatus.style.color = "#ef4444";
-        menuStatus.textContent = "ROOM NOT FOUND!";
-        if (activePeer) activePeer.destroy();
-        localPlayer = null;
-      }
-    }, 8000);
-
     guestConn.on("open", () => {
-      const startX = 120 + Math.random() * 100;
-      const startY = 160 + Math.random() * 100;
+      if (pendingRoomAttempt !== attempt) return;
+      const startX = Math.max(32, wrap.clientWidth / 2);
+      const startY = floorY(wrap.clientWidth, wrap.clientHeight);
       guestConn.send({
         type: "join",
         name: myName,
         skin: selectedSkin,
-        x: startX,
+        x: 0.5,
         y: startY,
       });
       localPlayer = new Character(myId, myName, selectedSkin, startX, startY);
     });
 
     guestConn.on("data", (d) => {
-      if (d.type === "room_full") {
-        clearTimeout(timeout);
-        menuStatus.style.color = "#ef4444";
-        menuStatus.textContent = "ROOM IS FULL (1v1 MAX 2)!";
-        activePeer.destroy();
-        localPlayer = null;
+      if (!d || typeof d !== "object" || (!welcomed && pendingRoomAttempt !== attempt)) return;
+      if (d.type === "room_full" && !welcomed) {
+        failRoomAttempt(attempt, "ROOM IS FULL (1v1 MAX 2)!");
         return;
       }
 
-      if (d.type === "welcome") {
+      if (d.type === "welcome" && !welcomed && localPlayer) {
+        if (!finishRoomAttempt(attempt)) return;
         welcomed = true;
-        clearTimeout(timeout);
         roomMode = d.mode;
-        setEnvironment(d.environment || "meadow");
+        if (!setEnvironment(d.environment)) setEnvironment("night");
         window.history.replaceState({}, "", `?room=${roomId}`);
         enterRoomUI();
+        // The room canvas is measurable only after it becomes visible.
+        localPlayer.x = localPlayer.tx = canvas.width / 2;
+        localPlayer.y = localPlayer.ty = floorY(canvas.width, canvas.height);
+        guestConn.send({ type: "move", tx: toRoomX(localPlayer.tx), ty: localPlayer.ty });
         d.players.forEach((p) => {
-          const ch = new Character(p.id, p.name, p.skin, p.x, p.y);
-          if (p.emote) ch.triggerEmote(p.emote);
+          const ch = new Character(p.id, p.name, p.skin, fromRoomX(p.x), floorY(canvas.width, canvas.height));
           remotePlayers[p.id] = ch;
         });
         updateHeaderInfo();
       } else if (d.type === "environment") {
         setEnvironment(d.environment);
       } else if (d.type === "player_joined") {
-        remotePlayers[d.id] = new Character(d.id, d.name, d.skin, d.x, d.y);
+        remotePlayers[d.id] = new Character(d.id, d.name, d.skin, fromRoomX(d.x), floorY(canvas.width, canvas.height));
         updateHeaderInfo();
         if (localStream) callPeer(d.id);
       } else if (d.type === "player_left") {
@@ -651,30 +639,27 @@ document.getElementById("joinBtn").onclick = async () => {
         removePeerMedia(d.peerId);
         updateHeaderInfo();
       } else if (d.type === "move" && remotePlayers[d.peerId]) {
-        remotePlayers[d.peerId].tx = d.tx;
-        remotePlayers[d.peerId].ty = d.ty;
+        remotePlayers[d.peerId].tx = fromRoomX(d.tx);
+        remotePlayers[d.peerId].ty = floorY(canvas.width, canvas.height);
       } else if (d.type === "chat" && remotePlayers[d.peerId]) {
         remotePlayers[d.peerId].speak(d.text);
       } else if (d.type === "emote" && remotePlayers[d.peerId]) {
-        remotePlayers[d.peerId].triggerEmote(d.emote);
+        remotePlayers[d.peerId].showEmote(d.emote);
       }
     });
 
     guestConn.on("close", () => {
-      clearTimeout(timeout);
       if (welcomed) leaveRoom();
-      else {
-        localPlayer = null;
-        if (activePeer) activePeer.destroy();
-      }
+      else failRoomAttempt(attempt, "COULD NOT CONNECT. TRY AGAIN.");
     });
   });
 
-  activePeer.on("call", handleIncomingCall);
+  activePeer.on("call", call => {
+    if (activePeer === attempt.peer) handleIncomingCall(call);
+  });
 
   activePeer.on("error", () => {
-    menuStatus.style.color = "#ef4444";
-    menuStatus.textContent = "COULD NOT CONNECT!";
+    if (pendingRoomAttempt === attempt) failRoomAttempt(attempt, "COULD NOT CONNECT. TRY AGAIN.");
   });
 };
 
@@ -700,7 +685,52 @@ function getSilentAudioStream() {
   }
 }
 
+// Detect speech from the local mic or an already received remote voice stream.
+// Analysers are not connected to the speakers, so the local mic never echoes.
+function monitorVoice(peerId, stream) {
+  removeVoiceMonitor(peerId);
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx || !stream || !stream.getAudioTracks().length) return;
+    voiceAudioContext = voiceAudioContext || new AudioCtx();
+    const source = voiceAudioContext.createMediaStreamSource(stream);
+    const analyser = voiceAudioContext.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    voiceMonitors[peerId] = { stream, source, analyser, samples: new Uint8Array(analyser.fftSize), lastSound: -Infinity };
+    if (voiceAudioContext.state === "suspended") voiceAudioContext.resume().catch(() => {});
+  } catch (error) {
+    // Voice playback and text chat remain usable without audio analysis.
+    console.warn("Voice activity indicator unavailable", error);
+  }
+}
+
+function removeVoiceMonitor(peerId) {
+  const monitor = voiceMonitors[peerId];
+  if (!monitor) return;
+  monitor.source.disconnect();
+  monitor.analyser.disconnect();
+  delete voiceMonitors[peerId];
+}
+
+function isVoiceActive(peerId, time) {
+  const monitor = voiceMonitors[peerId];
+  if (!monitor || !voiceAudioContext || voiceAudioContext.state !== "running") return false;
+  const track = monitor.stream.getAudioTracks()[0];
+  if (!track || !track.enabled || track.muted || track.readyState === "ended") {
+    monitor.lastSound = -Infinity;
+    return false;
+  }
+  monitor.analyser.getByteTimeDomainData(monitor.samples);
+  let sum = 0;
+  for (const sample of monitor.samples) sum += ((sample - 128) / 128) ** 2;
+  if (Math.sqrt(sum / monitor.samples.length) > 0.025) monitor.lastSound = time;
+  // A short hold avoids flickering between syllables.
+  return time - monitor.lastSound < 350;
+}
+
 function unlockMobileAudio() {
+  if (voiceAudioContext && voiceAudioContext.state === "suspended") voiceAudioContext.resume().catch(() => {});
   Object.values(audioEls).forEach((audio) => {
     if (audio.paused && audio.srcObject) audio.play().catch(() => {});
   });
@@ -720,7 +750,9 @@ micBtn.onclick = async () => {
         video: false,
       });
 
-      micBtn.textContent = "MIC:ON";
+      monitorVoice(myId, localStream);
+      micBtn.textContent = "MIC ON";
+      micBtn.setAttribute("aria-label", "Mute microphone");
       micBtn.classList.add("active");
 
       const realTrack = localStream.getAudioTracks()[0];
@@ -744,7 +776,8 @@ micBtn.onclick = async () => {
     isMuted = !isMuted;
     localStream.getAudioTracks()[0].enabled = !isMuted;
     micBtn.classList.toggle("muted", isMuted);
-    micBtn.textContent = isMuted ? "MUTE" : "MIC:ON";
+    micBtn.textContent = isMuted ? "MIC OFF" : "MIC ON";
+    micBtn.setAttribute("aria-label", isMuted ? "Turn microphone on" : "Mute microphone");
   }
 };
 
@@ -773,11 +806,13 @@ function attachAudio(peerId, stream) {
     document.getElementById("audio-container").appendChild(audio);
     audioEls[peerId] = audio;
   }
+  monitorVoice(peerId, stream);
   audioEls[peerId].srcObject = stream;
   audioEls[peerId].play().catch(() => {});
 }
 
 function removePeerMedia(peerId) {
+  removeVoiceMonitor(peerId);
   if (activeMediaCalls[peerId]) {
     activeMediaCalls[peerId].close();
     delete activeMediaCalls[peerId];
@@ -789,6 +824,8 @@ function removePeerMedia(peerId) {
 }
 
 function leaveRoom() {
+  Object.keys(voiceMonitors).forEach(removeVoiceMonitor);
+  if (voiceAudioContext) { voiceAudioContext.close().catch(() => {}); voiceAudioContext = null; }
   if (pipWin && !pipWin.closed) pipWin.close();
   if (localStream) {
     localStream.getTracks().forEach((t) => t.stop());
@@ -803,26 +840,46 @@ function leaveRoom() {
 document.getElementById("leaveBtn").onclick = leaveRoom;
 
 // ==========================================
-// 6. CANVAS, CHAT, EMOTES & RENDER LOOP
+// 6. CANVAS & CHAT
 // ==========================================
 const canvas = document.getElementById("lobbyCanvas");
 const wrap = document.getElementById("canvas-wrap");
+const sceneStage = document.getElementById("scene-stage");
 const ctx = canvas.getContext("2d");
 
+// Fit the landscape artwork inside the available stage without stretching or
+// cropping. The same calculation works in portrait, landscape, and PiP.
 function resizeCanvas() {
-  if (wrap.clientWidth > 0 && wrap.clientHeight > 0) {
-    canvas.width = wrap.clientWidth;
-    canvas.height = wrap.clientHeight;
+  const availableWidth = sceneStage.clientWidth;
+  const availableHeight = sceneStage.clientHeight;
+  if (availableWidth <= 0 || availableHeight <= 0) return;
+  const { width: sourceWidth, height: sourceHeight } = ENVIRONMENTS[environment];
+  const ratio = sourceWidth / sourceHeight;
+  const width = Math.min(availableWidth, availableHeight * ratio);
+  const height = width / ratio;
+  wrap.style.width = `${width}px`;
+  wrap.style.height = `${height}px`;
+  const oldWidth = canvas.width;
+  canvas.width = Math.round(width);
+  canvas.height = Math.round(height);
+  if (oldWidth > 0) {
+    const players = [localPlayer, ...Object.values(remotePlayers)].filter(Boolean);
+    for (const player of players) {
+      player.x = player.x / oldWidth * canvas.width;
+      player.tx = player.tx / oldWidth * canvas.width;
+      player.y = player.ty = floorY(canvas.width, canvas.height);
+    }
   }
 }
-new ResizeObserver(resizeCanvas).observe(wrap);
+new ResizeObserver(resizeCanvas).observe(sceneStage);
 
 wrap.addEventListener("pointerdown", (e) => {
   unlockMobileAudio();
   if (!localPlayer) return;
   const rect = canvas.getBoundingClientRect();
-  const x = Math.round(e.clientX - rect.left);
-  const y = Math.round(e.clientY - rect.top);
+  const margin = Math.min(canvas.width / 2, Math.max(24, 6 * characterScale(canvas.height) + 2));
+  const x = Math.round(Math.max(margin, Math.min(canvas.width - margin, e.clientX - rect.left)));
+  const y = Math.round(floorY(canvas.width, canvas.height));
 
   localPlayer.tx = x;
   localPlayer.ty = y;
@@ -835,10 +892,31 @@ wrap.addEventListener("pointerdown", (e) => {
   setTimeout(() => tap.remove(), 400);
 
   if (isHost) {
-    broadcastToGuests({ type: "move", peerId: myId, tx: x, ty: y });
+    broadcastToGuests({ type: "move", peerId: myId, tx: toRoomX(x), ty: y });
   } else if (guestConn && guestConn.open) {
-    guestConn.send({ type: "move", tx: x, ty: y });
+    guestConn.send({ type: "move", tx: toRoomX(x), ty: y });
   }
+});
+
+// Compact emote picker. All clients animate the same named asset locally.
+const emoteToggle = document.getElementById("emoteToggle");
+const emoteTray = document.getElementById("emoteTray");
+function setEmoteTrayOpen(open) {
+  emoteTray.hidden = !open;
+  emoteToggle.setAttribute("aria-expanded", String(open));
+}
+emoteToggle.onclick = () => setEmoteTrayOpen(emoteTray.hidden);
+emoteTray.addEventListener("keydown", event => {
+  if (event.key === "Escape") { setEmoteTrayOpen(false); emoteToggle.focus(); }
+});
+function sendEmote(name) {
+  if (!localPlayer || !localPlayer.showEmote(name)) return;
+  if (isHost) broadcastToGuests({ type: "emote", peerId: myId, emote: name });
+  else if (guestConn && guestConn.open) guestConn.send({ type: "emote", emote: name });
+  setEmoteTrayOpen(false);
+}
+EMOTE_NAMES.forEach(name => {
+  document.getElementById(`emote-${name}`).onclick = () => sendEmote(name);
 });
 
 // Chat
@@ -864,30 +942,6 @@ chatInput.onkeydown = (e) => {
   if (e.key === "Enter") sendChat();
 };
 
-// Emotes Tray
-const emoteTray = document.getElementById("emote-tray");
-const emoteToggleBtn = document.getElementById("emoteToggleBtn");
-
-emoteToggleBtn.onclick = () => {
-  emoteTray.classList.toggle("open");
-};
-
-document.querySelectorAll(".emote-btn").forEach((btn) => {
-  btn.onclick = () => {
-    unlockMobileAudio();
-    if (!localPlayer) return;
-    const em = btn.dataset.emote;
-    localPlayer.triggerEmote(em);
-    emoteTray.classList.remove("open");
-
-    if (isHost) {
-      broadcastToGuests({ type: "emote", peerId: myId, emote: em });
-    } else if (guestConn && guestConn.open) {
-      guestConn.send({ type: "emote", emote: em });
-    }
-  };
-});
-
 // ==========================================
 // 7. ALWAYS-ON-TOP FLOATING OVERLAY (PiP)
 // ==========================================
@@ -906,8 +960,8 @@ pinBtn.onclick = async () => {
   if ("documentPictureInPicture" in window) {
     try {
       pipWin = await window.documentPictureInPicture.requestWindow({
-        width: 360,
-        height: 520,
+        width: 720,
+        height: 480,
       });
 
       [...document.styleSheets].forEach((sheet) => {
@@ -939,7 +993,7 @@ pinBtn.onclick = async () => {
         pipWin = null;
         appMount.appendChild(pixelWindow);
         pipPlaceholder.style.display = "none";
-        pinBtn.textContent = "PIN TOP";
+        pinBtn.textContent = "PIN";
         pinBtn.classList.remove("pin-on");
         setTimeout(resizeCanvas, 50);
       });
@@ -958,7 +1012,7 @@ pinBtn.onclick = async () => {
     video.addEventListener(
       "leavepictureinpicture",
       () => {
-        pinBtn.textContent = "PIN TOP";
+        pinBtn.textContent = "PIN";
       },
       { once: true },
     );
@@ -973,133 +1027,67 @@ document.getElementById("returnTabBtn").onclick = () => {
   if (pipWin && !pipWin.closed) pipWin.close();
 };
 
-// Generated world art is preloaded locally; the procedural version below is a
-// fallback if an image is unavailable (including while it is still loading).
-const worldImages = Object.fromEntries(["meadow", "garden", "snow"].map(world => {
+// The canvas itself is sized to the room art's landscape aspect ratio.
+const roomImages = Object.fromEntries(Object.entries(ENVIRONMENTS).map(([id, config]) => {
   const image = new Image();
-  image.src = `assets/${world}-world.png?v=fountain1`;
-  return [world, image];
+  image.src = config.src;
+  return [id, image];
 }));
-
-// Source coordinates of each fountain's water basin in the 1024px artwork.
-// The image is uniformly scaled to cover the viewport and anchored to the
-// bottom right, keeping the fountain visible as the viewport changes shape.
-const FOUNTAIN_CENTERS = {
-  meadow: { x: 872 / 1024, y: 897 / 1024 },
-  garden: { x: 867 / 1024, y: 885 / 1024 },
-  snow: { x: 866 / 1024, y: 884 / 1024 },
-};
-
-function fountainPosition(width, height, world) {
-  const center = FOUNTAIN_CENTERS[world] || FOUNTAIN_CENTERS.meadow;
-  const size = Math.max(width, height);
-  const unit = size / 1024;
-  return { x: width - (1 - center.x) * size,
-    y: height - (1 - center.y) * size, unit };
+// Network positions are fractions of room width, so players stay visible
+// when a desktop and phone have differently sized landscape scenes.
+function toRoomX(x) { return canvas.width ? x / canvas.width : 0.5; }
+function fromRoomX(x) {
+  return (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0.5) * canvas.width;
 }
-
-// Small pixel glints and droplets cycle over the fixed water, not the scenery.
-function drawFountainWater(ctx, width, height, world, time = 0) {
-  const { x, y, unit } = fountainPosition(width, height, world);
-  const phase = Math.floor(time / 240) % 4;
-  const rect = (dx, dy, w, h, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(Math.round(x + dx * unit), Math.round(y + dy * unit),
-      Math.max(1, Math.round(w * unit)), Math.max(1, Math.round(h * unit)));
-  };
-  const ripple = [
-    [[-29, 3, 13, 4], [17, 12, 9, 4]],
-    [[-25, 7, 10, 4], [20, 6, 12, 4]],
-    [[-20, 12, 13, 4], [16, 2, 9, 4]],
-    [[-26, 7, 10, 4], [20, 9, 12, 4]],
-  ][phase];
-  ripple.forEach(([dx, dy, w, h]) => rect(dx, dy, w, h, "#a5f3e2"));
-  // A little spray jumps above the spout and back down again.
-  rect(-4, -43 - [0, 5, 9, 4][phase], 6, 6, "#daf9eb");
-  rect(phase % 2 ? 13 : -17, -28 - [3, 8, 3, 0][phase], 5, 5, "#80dfd5");
+// A shared room scale keeps both characters larger on every screen; the
+// sprite proportions make Boy taller while keeping both on the same floor.
+function characterScale(height) { return Math.max(2.8, Math.min(16.5, height / 31)); }
+function floorY(width, height) {
+  return Math.max(0, height - (4.9 * characterScale(height) + 18));
 }
-
-function drawEnvironment(ctx, width, height, world, time = 0) {
-  const image = worldImages[world];
-  if (image && image.complete && image.naturalWidth && image.naturalHeight) {
-    // Cover the viewport without distortion. Anchor to the bottom right so
-    // the fountain remains visible when portrait/landscape crops the artwork.
-    const size = Math.max(width, height);
-    if (size <= 0) return;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, width - size, height - size, size, size);
-    ctx.restore();
-    drawFountainWater(ctx, width, height, world, time);
-    return;
-  }
-  const palettes = {
-    meadow: { ground: "#c4e3a8", tile: "#b8d99e", dark: "#519c6c", light: "#80c984", trunk: "#b77f68", flower: "#f5e6a1" },
-    garden: { ground: "#e4d8aa", tile: "#dace9e", dark: "#588f67", light: "#8dbb7b", trunk: "#aa725e", flower: "#ed9a9d" },
-    snow: { ground: "#e4f0e9", tile: "#d9e9e5", dark: "#538c84", light: "#8ec6ad", trunk: "#a57b6b", flower: "#ffffff" },
-  };
-  const p = palettes[world] || palettes.meadow;
-  ctx.fillStyle = p.ground;
+function drawEnvironment(ctx, width, height) {
+  ctx.fillStyle = "#122e37";
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = p.tile;
-  const tile = 32;
-  for (let y = 0; y < height; y += tile) {
-    for (let x = 0; x < width; x += tile) {
-      if ((x / tile + y / tile) % 2 === 0) ctx.fillRect(x, y, tile, tile);
-    }
-  }
-  // Deterministic decoration, mostly along the edges, leaving a clear play area.
-  const pixel = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
-  function tree(x, y, size = 4) {
-    const rect = (a, b, w, h, color) => pixel(x + a * size, y + b * size, w * size, h * size, color);
-    rect(2, 11, 6, 1, "#8baa91");
-    rect(4, 7, 2, 4, "#36484a"); rect(4, 7, 2, 3, p.trunk);
-    rect(2, 1, 6, 1, "#36484a"); rect(1, 2, 8, 6, "#36484a"); rect(2, 8, 6, 1, "#36484a");
-    rect(2, 2, 6, 5, p.dark); rect(4, 2, 4, 5, p.light); rect(3, 7, 4, 1, p.light);
-    rect(5, 3, 1, 1, world === "snow" ? "#ffffff" : "#a7da96");
-  }
-  function plant(x, y, flower) {
-    pixel(x + 4, y + 5, 3, 8, p.dark); pixel(x, y + 6, 4, 3, p.dark); pixel(x + 7, y + 8, 4, 3, p.dark);
-    pixel(x + 1, y + 5, 3, 2, p.light); pixel(x + 7, y + 7, 3, 2, p.light);
-    if (flower) { pixel(x + 2, y + 1, 7, 5, p.flower); pixel(x + 4, y + 2, 3, 3, "#dfad65"); }
-  }
-  tree(8, 58, 3); tree(Math.max(8, width - 42), 90, 3);
-  tree(12, Math.max(130, height - 80), 3); tree(Math.max(10, width - 48), Math.max(150, height - 74), 4);
-  for (let i = 0; i < 18; i++) {
-    const x = (i * 79 + 17) % Math.max(width - 12, 1);
-    const y = 60 + (i * 113 + 19) % Math.max(height - 75, 1);
-    if (x < width * .22 || x > width * .78 || y > height * .82) plant(x, y, i % 3 === 0);
-  }
-  // Procedural fallback fountain while the image loads or if it fails.
-  const { x: cx, y: cy, unit } = fountainPosition(width, height, world);
-  const fountainRect = (x, y, w, h, color) =>
-    pixel(cx + x * unit, cy + y * unit, Math.max(1, w * unit), Math.max(1, h * unit), color);
-  fountainRect(-55, -30, 110, 85, "#354c54");
-  fountainRect(-48, -24, 96, 70, "#e7e2cc");
-  fountainRect(-39, -18, 78, 50, "#4ba6a6");
-  fountainRect(-29, -10, 58, 34, "#69c9bc");
-  fountainRect(-9, -45, 18, 37, "#398d94");
-  drawFountainWater(ctx, width, height, world, time);
+  const roomImage = roomImages[environment];
+  if (!roomImage.complete || !roomImage.naturalWidth || !roomImage.naturalHeight || width <= 0 || height <= 0) return;
+  const scale = Math.min(width / roomImage.naturalWidth, height / roomImage.naturalHeight);
+  const imageWidth = roomImage.naturalWidth * scale;
+  const imageHeight = roomImage.naturalHeight * scale;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(roomImage, (width - imageWidth) / 2, (height - imageHeight) / 2, imageWidth, imageHeight);
+  ctx.restore();
 }
 
 function renderLoop(time = 0) {
-  // Animate the four-frame idle preview.
+  // Picker portraits use the supplied images; room sprites remain separate.
   if (menuScreen.style.display !== "none") {
-    previewTick++;
-    pCtx.clearRect(0, 0, 96, 96);
+    pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
     pCtx.save();
-    pCtx.translate(48, 60);
-    const expr = previewTick % 180 > 170 ? "blink" : "normal";
-    const bob = Math.floor(previewTick / 32) % 2 === 1 ? 0.6 : 0;
-    drawPixelSprite(pCtx, selectedSkin, {
-      pose: "idle",
-      expression: expr,
-      bobY: bob,
-      frame: Math.floor(previewTick / 16) % 4,
-      facing: 1,
-      scale: 3.5,
-    });
+    pCtx.scale(previewCanvas.width / 96, previewCanvas.height / 96);
+    pCtx.imageSmoothingEnabled = false;
+    const portrait = PICKER_PORTRAITS[selectedSkin];
+    const image = portrait && portrait.image;
+    if (image && image.complete && image.naturalWidth && image.naturalHeight) {
+      // Crop transparent margins and give both portraits the same height.
+      const [x, y, cropWidth, cropHeight] = portrait.crop;
+      const width = 82 * cropWidth / cropHeight;
+      pCtx.drawImage(image, x, y, cropWidth, cropHeight,
+        (96 - width) / 2, 4, width, 82);
+    } else {
+      pCtx.translate(48, 68);
+      drawPixelSprite(pCtx, selectedSkin, { facing: 1, scale: 4.35, time });
+    }
     pCtx.restore();
+  }
+
+  if (pendingRoomAttempt && !loadingScreen.hidden) {
+    loadingCtx.clearRect(0, 0, loadingCanvas.width, loadingCanvas.height);
+    loadingCtx.save();
+    loadingCtx.translate(64, 98);
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    drawPixelSprite(loadingCtx, selectedSkin, { scale: 5, time: reducedMotion ? 0 : time });
+    loadingCtx.restore();
   }
 
   // Render Lobby Room
@@ -1113,7 +1101,7 @@ function renderLoop(time = 0) {
     allChars.sort((a, b) => a.y - b.y);
     allChars.forEach((c) => {
       c.update();
-      c.draw(ctx);
+      c.draw(ctx, time);
     });
   }
 
@@ -1138,7 +1126,8 @@ let isDragging = false,
 winHeader.addEventListener("mousedown", (e) => {
   if (
     pipWin ||
-    window.innerWidth < 600 ||
+    window.innerWidth <= 900 ||
+    window.matchMedia?.("(pointer: coarse)").matches ||
     ["BUTTON", "SPAN"].includes(e.target.tagName)
   )
     return;
@@ -1148,6 +1137,7 @@ winHeader.addEventListener("mousedown", (e) => {
   startY = e.clientY;
   initLeft = rect.left;
   initTop = rect.top;
+  pixelWindow.style.transform = "none";
   pixelWindow.style.bottom = "auto";
   pixelWindow.style.right = "auto";
   pixelWindow.style.left = `${initLeft}px`;

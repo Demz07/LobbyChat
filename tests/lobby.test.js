@@ -5,186 +5,686 @@ const vm = require('node:vm');
 
 function loadApp() {
   const elements = new Map();
-  const ctx = new Proxy({}, { get: (_, key) => key === 'measureText' ? () => ({ width: 20 }) : () => {} });
+  const ctx = new Proxy({}, { get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 20 }) : () => {} });
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
       id, style: {}, value: '', textContent: '', dataset: {}, clientWidth: 400, clientHeight: 500,
       classList: { add() {}, remove() {}, toggle() {} },
       addEventListener(type, fn) { this['on' + type] = fn; },
+      setAttribute(name, value) { this[name] = value; }, focus() {},
       getContext: () => ctx, appendChild() {}, remove() {},
       getBoundingClientRect: () => ({ left: 0, top: 0 }),
     });
     return elements.get(id);
   }
-  const document = { getElementById: element, querySelectorAll: () => [], createElement: () => element('created'), styleSheets: [] };
+  const document = { getElementById: element, querySelector: () => null, querySelectorAll: () => [], createElement: () => element('created'), styleSheets: [] };
   const window = { location: { search: '', pathname: '/', origin: 'https://example.test' }, history: { replaceState() {} }, addEventListener() {}, innerWidth: 400 };
-  const sandbox = { document, window, navigator: {}, URLSearchParams, Image: class { constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; } }, ResizeObserver: class { observe() {} }, requestAnimationFrame() {}, setTimeout() {}, console, Math };
+  const sandbox = { document, window, navigator: {}, URLSearchParams, Image: class { constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; } }, ResizeObserver: class { observe() {} }, requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {}, console, Math };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync('app.js', 'utf8'), sandbox);
   return { sandbox, element, run: code => vm.runInContext(code, sandbox) };
 }
 
-test('host can change the world and broadcasts it; a guest cannot', () => {
-  const { sandbox, element, run } = loadApp();
-  run('isHost = true; localPlayer = new Character("host", "HOST", "boy", 100, 100)');
-  const messages = [];
-  sandbox.messages = messages;
-  run('hostConns.guest = { open: true, send: m => messages.push(m) }');
-  element('environmentSelect').value = 'snow';
-  element('environmentSelect').onchange();
-  assert.equal(run('environment'), 'snow');
-  assert.equal(messages[0].type, 'environment');
-  assert.equal(messages[0].environment, 'snow');
-  assert.equal(element('environmentName').textContent, 'SNOW DAY');
-  run('isHost = false');
-  element('environmentSelect').value = 'garden';
-  element('environmentSelect').onchange();
-  assert.equal(run('environment'), 'snow');
-  assert.equal(messages.length, 1);
-  run('setEnvironment("not-a-world")');
-  assert.equal(run('environment'), 'snow');
+test('only the selected room and two characters remain', () => {
+  const {run} = loadApp();
+  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'frames', 'girl-preview.png', 'lofi-night.png', 'lofi-sunset.png']);
+  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl']);
+  assert.equal(run('characterImages.boy.src'), 'assets/frames/boy/idle-0.png');
+  assert.equal(run('characterImages.girl.src'), 'assets/frames/girl/idle-0.png');
+  assert.equal(run('roomImages.night.src'), 'assets/lofi-night.png');
+  assert.deepEqual(Array.from(run('Object.keys(ENVIRONMENTS)')), ['night', 'sunset']);
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /<title>LofiChat/);
+  assert.doesNotMatch(html, /environmentSelect/);
 });
 
-test('welcome contains current world and 1v1 capacity is enforced at join', () => {
-  const { sandbox, run } = loadApp();
-  run('isHost = true; roomMode = "1on1"; myId = "host"; localPlayer = new Character("host", "HOST", "boy", 100, 100); setEnvironment("garden")');
-  const first = [], second = [];
-  sandbox.first = first; sandbox.second = second;
-  run('handleHostData({peer:"one", open:true, send:m=>first.push(m)}, {type:"join", name:"ONE", skin:"scarf", x:20, y:20})');
-  assert.equal(first[0].type, 'welcome');
-  assert.equal(first[0].environment, 'garden');
-  run('handleHostData({peer:"two", open:true, send:m=>second.push(m)}, {type:"join", name:"TWO", skin:"cat", x:20, y:20})');
+test('room art preserves its aspect ratio on portrait and landscape viewports', () => {
+  const {run, sandbox} = loadApp();
+  const calls = []; sandbox.calls = calls;
+  run(`roomImages.night.complete = true; roomImages.night.naturalWidth = 1672; roomImages.night.naturalHeight = 941;
+    const recorder = { save() {}, restore() {}, fillRect() {}, drawImage: (...args) => calls.push(args) };
+    drawEnvironment(recorder, 320, 600); drawEnvironment(recorder, 900, 300);`);
+  for (const [i, width, height] of [[0, 320, 600], [1, 900, 300]]) {
+    const [, x, y, w, h] = calls[i];
+    assert.ok(w <= width && h <= height);
+    assert.ok(Math.abs(w / h - 1672 / 941) < 1e-10);
+    assert.ok(Math.abs(x * 2 + w - width) < 1e-10);
+    assert.ok(Math.abs(y * 2 + h - height) < 1e-10);
+  }
+});
+
+test('character images render and invalid skins fall back to Boy', () => {
+  const {run, sandbox} = loadApp(); const calls = []; sandbox.calls = calls;
+  run(`Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 64; image.naturalHeight = 96; });
+    const recorder = { save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args), fillText() {} };
+    SKINS.forEach(skin => drawPixelSprite(recorder, skin));`);
+  assert.equal(calls.length, 2);
+  assert.equal(run('new Character("p", "P", "cat", 0, 0).skin'), 'boy');
+});
+
+test('welcome sends the shared room and 1v1 capacity is enforced at join', () => {
+  const {sandbox, run} = loadApp();
+  run('isHost = true; roomMode = "1on1"; myId = "host"; localPlayer = new Character("host", "HOST", "boy", 100, 100)');
+  const first = [], second = []; sandbox.first = first; sandbox.second = second;
+  run('handleHostData({peer:"one", open:true, send:m=>first.push(m)}, {type:"join", name:"ONE", skin:"girl", x:20, y:20})');
+  assert.equal(first[0].type, 'welcome'); assert.equal(first[0].environment, 'night');
+  run('handleHostData({peer:"two", open:true, send:m=>second.push(m)}, {type:"join", name:"TWO", skin:"boy", x:20, y:20})');
   assert.equal(second[0].type, 'room_full');
   assert.equal(run('Object.keys(remotePlayers).length'), 1);
-  run('handleHostData({peer:"one"}, {type:"environment", environment:"snow"})');
-  assert.equal(run('environment'), 'garden');
 });
 
-test('all environments and character skins render without errors', () => {
-  const { run } = loadApp();
-  run('ENVIRONMENTS.forEach(world => drawEnvironment(ctx, 320, 600, world)); SKINS.forEach(skin => drawPixelSprite(ctx, skin))');
+test('room floor movement targets stay on the same side-view line', () => {
+  const {run, element} = loadApp();
+  run('canvas.width = 400; canvas.height = 500; localPlayer = new Character("p", "P", "boy", 200, floorY(400, 500))');
+  const wrap = element('canvas-wrap');
+  wrap.ownerDocument = {createElement: () => ({style: {}, remove() {}})};
+  wrap.onpointerdown({clientX: 300, clientY: 50});
+  assert.equal(run('localPlayer.tx'), 300);
+  assert.equal(run('localPlayer.ty'), Math.round(run('floorY(400, 500)')));
 });
 
-
-test('generated worlds are loaded locally and drawn when ready', () => {
-  const { run } = loadApp();
-  assert.equal(run('worldImages.meadow.src'), 'assets/meadow-world.png?v=fountain1');
-  assert.equal(run('worldImages.garden.src'), 'assets/garden-world.png?v=fountain1');
-  assert.equal(run('worldImages.snow.src'), 'assets/snow-world.png?v=fountain1');
-  // Exercise both the nine-slice image path and its procedural loading fallback.
-  run('Object.values(worldImages).forEach(image => { image.complete = true; image.naturalWidth = 1024; image.naturalHeight = 1024; }); ENVIRONMENTS.forEach(world => drawEnvironment(ctx, 320, 600, world))');
+test('character chooser and chat controls remain functional', () => {
+  const {run, element, sandbox} = loadApp();
+  element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'girl');
+  element('prevSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'boy');
+  const messages = []; sandbox.messages = messages;
+  run('isHost = true; myId = "host"; localPlayer = new Character("host", "HOST", "boy", 100, 100); hostConns.guest = { open: true, send: m => messages.push(m) }');
+  element('chat-input').value = '  hello  ';
+  element('send-btn').onclick();
+  assert.equal(run('localPlayer.bubbleText'), 'hello');
+  assert.equal(messages[0].type, 'chat');
+  assert.equal(messages[0].text, 'hello');
+  assert.equal(element('chat-input').value, '');
 });
 
-test('character frames fit their grid and all poses render', () => {
-  const { run } = loadApp();
-  assert.equal(run('CHARACTER_FRAME.length'), 20);
-  assert.equal(run('CHARACTER_FRAME.every(row => row.length === 16)'), true);
-  run('SKINS.forEach(skin => ["idle", "walk", "sit", "wave"].forEach(pose => ["normal", "blink", "mad", "happy", "sleep"].forEach(expression => drawPixelSprite(ctx, skin, { pose, expression }))))');
+test('invite button reports copy success and keeps the code visible on failure', async () => {
+  const {run, element, sandbox} = loadApp();
+  run('roomId = "AB12"');
+  let copied = '';
+  sandbox.navigator.clipboard = { writeText: async text => { copied = text; } };
+  await element('roomCodeBtn').onclick();
+  assert.equal(copied, 'https://example.test/?room=AB12');
+  assert.equal(element('roomCodeBtn').textContent, 'LINK COPIED');
+  sandbox.navigator.clipboard.writeText = async () => { throw new Error('denied'); };
+  await element('roomCodeBtn').onclick();
+  assert.match(element('roomCodeBtn').textContent, /AB12/);
 });
 
-
-test('fountain water animates at the artwork position on different viewport shapes', () => {
-  const { sandbox, run } = loadApp();
-  const frames = [];
-  sandbox.frames = frames;
-  run(`
-    const recorder = { fillStyle: '', fillRect: (...args) => frames.push(args) };
-    drawFountainWater(recorder, 320, 600, 'meadow', 0);
-    drawFountainWater(recorder, 320, 600, 'meadow', 240);
-  `);
-  assert.notDeepEqual(frames.slice(0, 4), frames.slice(4, 8));
-  const portrait = run('fountainPosition(320, 600, "meadow")');
-  const landscape = run('fountainPosition(600, 320, "meadow")');
-  assert.ok(Math.abs(portrait.x - (320 - (1 - 872 / 1024) * 600)) < .001);
-  assert.ok(Math.abs(portrait.y - 897 / 1024 * 600) < .001);
-  assert.ok(Math.abs(landscape.x - 872 / 1024 * 600) < .001);
-  assert.ok(Math.abs(landscape.y - (320 - (1 - 897 / 1024) * 600)) < .001);
+test('scene fits a landscape rectangle in portrait and landscape stages', () => {
+  const {run, element} = loadApp();
+  const stage = element('scene-stage'), wrap = element('canvas-wrap');
+  stage.clientWidth = 360; stage.clientHeight = 600;
+  run('resizeCanvas()');
+  assert.equal(wrap.style.width, '360px');
+  assert.ok(Math.abs(parseFloat(wrap.style.height) - 360 * 941 / 1672) < 0.01);
+  stage.clientWidth = 900; stage.clientHeight = 300;
+  run('resizeCanvas()');
+  assert.ok(Math.abs(parseFloat(wrap.style.width) - 300 * 1672 / 941) < 0.01);
+  assert.equal(wrap.style.height, '300px');
 });
 
+test('players stay at the same relative position across scene sizes', () => {
+  const {run, element, sandbox} = loadApp();
+  const stage = element('scene-stage'); stage.clientWidth = 800; stage.clientHeight = 600;
+  run('resizeCanvas(); localPlayer = new Character("host", "HOST", "boy", 400, 100)');
+  assert.equal(run('toRoomX(localPlayer.x)'), 0.5);
+  stage.clientWidth = 320; stage.clientHeight = 500;
+  run('resizeCanvas()');
+  assert.equal(run('localPlayer.x'), 160);
+  assert.equal(run('fromRoomX(0.75)'), 240);
+  const first = []; sandbox.first = first;
+  run('isHost = true; roomMode = "1on1"; myId = "host"; handleHostData({peer:"one", open:true, send:m=>first.push(m)}, {type:"join", name:"ONE", skin:"girl", x:0.75, y:0})');
+  assert.equal(run('remotePlayers.one.x'), 240);
+  assert.equal(first[0].players[0].x, 0.5);
+});
 
-test('generated character assets are used for every skin and can render', () => {
-  const { run, sandbox } = loadApp();
-  const skins = Array.from(run('SKINS'));
-  for (const skin of skins) {
-    assert.equal(fs.existsSync(`assets/characters/${skin}.png`), true, skin);
-    assert.equal(run(`characterImages["${skin}"].src`), `assets/sprites/${skin}.png`);
-    const png = fs.readFileSync(`assets/sprites/${skin}.png`);
+test('desktop window starts centered and releases its transform before dragging', () => {
+  const css = fs.readFileSync('style.css', 'utf8');
+  assert.match(css, /left:\s*50%;\s*top:\s*50%;\s*transform:\s*translate\(-50%,\s*-50%\)/);
+  const {element, sandbox} = loadApp();
+  sandbox.window.innerWidth = 1200;
+  const win = element('pixel-window');
+  win.getBoundingClientRect = () => ({left: 100, top: 50});
+  element('win-header').onmousedown({target: {tagName: 'HEADER'}, clientX: 120, clientY: 70});
+  assert.equal(win.style.transform, 'none');
+  assert.equal(win.style.left, '100px');
+  assert.equal(win.style.top, '50px');
+});
+
+test('entering a room switches to a window sized around the landscape scene', () => {
+  const {run, element} = loadApp();
+  const classes = [];
+  element('pixel-window').classList.add = name => classes.push(name);
+  element('scene-stage').clientWidth = 600;
+  element('scene-stage').clientHeight = 400;
+  run('enterRoomUI()');
+  assert.deepEqual(classes, ['in-room']);
+  assert.equal(element('canvas-wrap').style.width, '600px');
+  assert.ok(Math.abs(parseFloat(element('canvas-wrap').style.height) - 600 * 941 / 1672) < 0.01);
+  const css = fs.readFileSync('style.css', 'utf8');
+  assert.match(css, /#pixel-window\s*\{[^}]*aspect-ratio:\s*3\s*\/\s*2/s);
+  assert.match(css, /#pixel-window\.in-room \.chat-bar\s*\{[^}]*position:\s*static/s);
+});
+
+test('host background selection broadcasts and is sent to new guests', () => {
+  const {run, sandbox, element} = loadApp();
+  const sent = []; sandbox.sent = sent;
+  run('isHost = true; roomMode = "group"; myId = "host"; localPlayer = new Character("host", "HOST", "boy", 100, 100); hostConns.existing = {open:true, send:m=>sent.push(m)}');
+  element('backgroundSelect').value = 'sunset';
+  element('backgroundSelect').onchange();
+  assert.equal(run('environment'), 'sunset');
+  assert.equal(sent[0].type, 'environment');
+  assert.equal(sent[0].environment, 'sunset');
+  const welcome = []; sandbox.welcome = welcome;
+  run('handleHostData({peer:"new", open:true, send:m=>welcome.push(m)}, {type:"join", name:"NEW", skin:"girl", x:0.5, y:0})');
+  assert.equal(welcome[0].environment, 'sunset');
+  run('handleHostData({peer:"new"}, {type:"environment", environment:"night"})');
+  assert.equal(run('environment'), 'sunset');
+  assert.equal(run('setEnvironment("not-a-room")'), false);
+  run('isHost = false');
+  element('backgroundSelect').value = 'night';
+  element('backgroundSelect').onchange();
+  assert.equal(run('environment'), 'sunset');
+  assert.equal(element('backgroundSelect').value, 'sunset');
+});
+
+test('new backgrounds use their own aspect ratio and preserve the supplied images', () => {
+  const {run, element, sandbox} = loadApp();
+  const image = fs.readFileSync('assets/lofi-night.png');
+  const image2 = fs.readFileSync('assets/lofi-sunset.png');
+  for (const png of [image, image2]) {
+    assert.equal(png.readUInt32BE(16), 1672);
+    assert.equal(png.readUInt32BE(20), 941);
+  }
+  assert.equal(run('roomImages.night.src'), 'assets/lofi-night.png');
+  assert.equal(run('roomImages.sunset.src'), 'assets/lofi-sunset.png');
+  const stage = element('scene-stage'); stage.clientWidth = 836; stage.clientHeight = 600;
+  run('setEnvironment("sunset")');
+  assert.ok(Math.abs(parseFloat(element('canvas-wrap').style.height) - 470.5) < 0.01);
+  const calls = []; sandbox.calls = calls;
+  run(`roomImages.sunset.complete = true; roomImages.sunset.naturalWidth = 1672; roomImages.sunset.naturalHeight = 941;
+    drawEnvironment({fillRect(){}, save(){}, restore(){}, drawImage:(...args) => calls.push(args)}, 836, 471)`);
+  const [, x, y, w, h] = calls[0];
+  assert.ok(w <= 836 && h <= 471);
+  assert.ok(Math.abs(w / h - 1672 / 941) < 1e-10);
+  assert.ok(Math.abs(x * 2 + w - 836) < 1e-10);
+  assert.ok(Math.abs(y * 2 + h - 471) < 1e-10);
+});
+
+test('guest receives the host background on welcome and on later changes', async () => {
+  const {run, sandbox, element} = loadApp();
+  const handlers = {}, peerHandlers = {}, outgoing = [];
+  const conn = { open: true, on: (type, fn) => { handlers[type] = fn; }, send: m => outgoing.push(m) };
+  sandbox.Peer = class {
+    on(type, fn) { peerHandlers[type] = fn; }
+    connect() { return conn; }
+    destroy() {}
+  };
+  sandbox.clearTimeout = () => {};
+  element('joinCodeInput').value = 'AB12';
+  await element('joinBtn').onclick();
+  peerHandlers.open('guest');
+  handlers.open();
+  handlers.data({type:'welcome', mode:'1on1', environment:'sunset', players:[]});
+  assert.equal(run('environment'), 'sunset');
+  assert.equal(element('backgroundSelect').value, 'sunset');
+  assert.equal(element('backgroundSelect').disabled, true);
+  handlers.data({type:'environment', environment:'night'});
+  assert.equal(run('environment'), 'night');
+  assert.equal(element('backgroundSelect').value, 'night');
+  handlers.data({type:'environment', environment:'invalid'});
+  assert.equal(run('environment'), 'night');
+  assert.equal(outgoing[0].type, 'join');
+});
+
+test('Boy idle uses all nine supplied PNGs in order', () => {
+  const {run, sandbox} = loadApp();
+  const crypto = require('node:crypto');
+  const hashes = new Set();
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/boy/idle-${i}.png`);
     assert.equal(png.readUInt32BE(16), 256);
-    assert.equal(png.readUInt32BE(20), 768);
+    assert.equal(png.readUInt32BE(20), 256);
+    assert.equal(run(`boyIdleFrames[${i}].src`), `assets/frames/boy/idle-${i}.png`);
+    hashes.add(crypto.createHash('sha256').update(png).digest('hex'));
   }
-  assert.equal(fs.existsSync('assets/emotes/sit.png'), true);
-  const calls = [];
-  sandbox.calls = calls;
+  assert.equal(hashes.size, 9);
+  const calls = []; sandbox.calls = calls;
   run(`
-    Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 768; });
-    const recorder = { save() {}, restore() {}, scale() {}, translate() {}, rotate() {}, drawImage: (...args) => calls.push(args) };
-    SKINS.forEach(skin => SPRITE_STATES.forEach(pose => [0, 1, 2, 3].forEach(frame => drawPixelSprite(recorder, skin, { pose, frame }))));
+    boyIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const frameRecorder = { save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args) };
+    for (let frame = 0; frame < 10; frame++) drawPixelSprite(frameRecorder, 'boy', {time: frame * BOY_IDLE_FRAME_MS});
   `);
-  assert.equal(calls.length, skins.length * 8 * 4);
-  for (let row = 0; row < 8; row++) for (let frame = 0; frame < 4; frame++) {
-    const args = calls[row * 4 + frame];
-    assert.equal(args[1], frame * 64);
-    assert.equal(args[2], row * 96);
-    assert.equal(args[3], 64);
-    assert.equal(args[4], 96);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(calls[i][0].src, `assets/frames/boy/idle-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1, 5)), [61, 8, 135, 236]);
+    assert.deepEqual(Array.from(calls[i].slice(5)), Array.from(calls[0].slice(5)));
   }
 });
 
-
-test('generated emote images exist and are rendered for every emote', () => {
-  const { run, sandbox } = loadApp();
-  const names = Array.from(run('EMOTES'));
-  for (const name of names) {
-    assert.equal(fs.existsSync(`assets/emotes/${name}.png`), true, name);
-    assert.equal(run(`emoteImages["${name}"].src`), `assets/emotes/${name}.png`);
-    assert.match(fs.readFileSync('index.html', 'utf8'), new RegExp(`data-emote="${name}"[^>]*><img src="assets/emotes/${name}\\.png"`));
+test('Girl idle uses all nine supplied frames in order', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = new Set();
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/girl/idle-${i}.png`);
+    assert.equal(png.readUInt32BE(16), 256);
+    assert.equal(png.readUInt32BE(20), 256);
+    assert.equal(png[25], 6);
+    assert.equal(run(`girlIdleFrames[${i}].src`), `assets/frames/girl/idle-${i}.png`);
+    hashes.add(require('node:crypto').createHash('sha256').update(png).digest('hex'));
   }
-  const calls = [];
-  sandbox.calls = calls;
+  assert.equal(hashes.size, 9);
+  const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
+  run(`girlIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = { save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args) };
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'girl', {time: i * GIRL_IDLE_FRAME_MS, facing: -1});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(calls[i][0].src, `assets/frames/girl/idle-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1, 5)), [44, 2, 154, 250]);
+    assert.deepEqual(Array.from(calls[i].slice(5)), Array.from(calls[0].slice(5)));
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+});
+
+test('idle animation time reaches fallback preview and room characters', () => {
+  const {run, sandbox, element} = loadApp();
+  const calls = []; sandbox.calls = calls;
+  run(`drawPixelSprite = (_ctx, skin, options) => calls.push({ skin, ...options });
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
+    renderLoop(450);
+    menuScreen.style.display = 'none'; roomScreen.style.display = 'flex';
+    localPlayer = new Character('p', 'PLAYER', 'boy', 100, 100);
+    renderLoop(900);
+    localPlayer.tx = 150;
+    renderLoop(1050);`);
+  assert.equal(calls[0].time, 450);
+  assert.equal(calls[1].time, 900);
+  assert.equal(calls[1].moving, false);
+  assert.equal(calls[2].time, 1050);
+  assert.equal(calls[2].moving, true);
+});
+
+test('Boy walk uses all nine supplied east-facing frames and mirrors west', () => {
+  const {run, sandbox} = loadApp();
+  const crypto = require('node:crypto');
+  const hashes = new Set();
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/boy/walk-${i}.png`);
+    assert.equal(png.readUInt32BE(16), 256);
+    assert.equal(png.readUInt32BE(20), 256);
+    assert.equal(run(`boyWalkFrames[${i}].src`), `assets/frames/boy/walk-${i}.png`);
+    hashes.add(crypto.createHash('sha256').update(png).digest('hex'));
+  }
+  assert.equal(hashes.size, 9);
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
   run(`
-    Object.values(emoteImages).forEach(image => { image.complete = true; image.naturalWidth = 48; image.naturalHeight = 48; });
-    const emoteRecorder = { save() {}, restore() {}, drawImage: (...args) => calls.push(args) };
-    EMOTES.forEach(name => { const character = new Character('p', 'PLAYER', 'boy', 0, 0); character.emote = name; character.drawEmoteParticle(emoteRecorder); });
+    boyIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    boyWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const walkRecorder = { save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args) };
+    for (let frame = 0; frame < 10; frame++) drawPixelSprite(walkRecorder, 'boy', {time: frame * BOY_WALK_FRAME_MS, moving: true, facing: 1});
+    drawPixelSprite(walkRecorder, 'boy', {time: 4 * BOY_WALK_FRAME_MS, moving: true, facing: -1});
+    drawPixelSprite(walkRecorder, 'boy', {time: 0, moving: false, facing: -1});
   `);
-  assert.equal(calls.length, names.length);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/boy/walk-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1, 5)), [61, 8, 135, 236]);
+    assert.deepEqual(Array.from(draws[i].slice(5)), Array.from(draws[0].slice(5)));
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/boy/walk-4.png');
+  assert.deepEqual(Array.from(scales[10]), [-1, 1]);
+  assert.equal(draws[11][0].src, 'assets/frames/boy/idle-0.png');
+  assert.deepEqual(Array.from(scales[11]), [1, 1]);
+});
+
+test('Girl walk uses all nine supplied east-facing frames and mirrors west', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = new Set();
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/girl/walk-${i}.png`);
+    assert.equal(png.readUInt32BE(16), 256);
+    assert.equal(png.readUInt32BE(20), 256);
+    assert.equal(png[25], 6);
+    assert.equal(run(`girlWalkFrames[${i}].src`), `assets/frames/girl/walk-${i}.png`);
+    hashes.add(require('node:crypto').createHash('sha256').update(png).digest('hex'));
+  }
+  assert.equal(hashes.size, 9);
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
+  run(`girlIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    girlWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = { save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args) };
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'girl', {time: i * GIRL_WALK_FRAME_MS, moving: true, facing: 1});
+    drawPixelSprite(recorder, 'girl', {time: 4 * GIRL_WALK_FRAME_MS, moving: true, facing: -1});
+    drawPixelSprite(recorder, 'girl', {time: 0, moving: false, facing: -1});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/girl/walk-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[0].slice(1)));
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/girl/walk-4.png');
+  assert.deepEqual(Array.from(scales[10]), [-1, 1]);
+  assert.equal(draws[11][0].src, 'assets/frames/girl/idle-0.png');
+  assert.deepEqual(Array.from(scales[11]), [1, 1]);
+  assert.deepEqual(Array.from(draws[10].slice(1)), Array.from(draws[11].slice(1)));
+});
+
+test('movement selects the correct direction and returns to idle at the destination', () => {
+  const {run, sandbox} = loadApp();
+  const calls = []; sandbox.calls = calls;
+  run(`
+    drawPixelSprite = (_ctx, _skin, options) => calls.push(options);
+    const boy = new Character('p', 'PLAYER', 'boy', 100, 100);
+    boy.tx = 140; boy.update(); boy.draw(ctx, 110);
+    boy.tx = 50; boy.update(); boy.draw(ctx, 220);
+    boy.tx = boy.x; boy.ty = boy.y; boy.update(); boy.draw(ctx, 330);
+  `);
+  assert.equal(calls[0].moving, true); assert.equal(calls[0].facing, 1);
+  assert.equal(calls[1].moving, true); assert.equal(calls[1].facing, -1);
+  assert.equal(calls[2].moving, false);
+});
+
+test('larger room characters scale consistently and stay inside the scene', () => {
+  const {run, element} = loadApp();
+  assert.equal(run('characterScale(560)'), 16.5);
+  assert.ok(run('characterScale(200)') > 200 / 34);
+  assert.ok(run('characterScale(560)') > 15);
+  assert.ok(run('floorY(900, 560) + 4.9 * characterScale(560) + 17 <= 560'));
+  run('canvas.width = 900; canvas.height = 560; localPlayer = new Character("p", "P", "boy", 450, floorY(900, 560))');
+  const wrap = element('canvas-wrap');
+  wrap.ownerDocument = {createElement: () => ({style: {}, remove() {}})};
+  wrap.onpointerdown({clientX: 0, clientY: 0});
+  assert.ok(run('localPlayer.tx') >= run('6 * characterScale(560)'));
+  wrap.onpointerdown({clientX: 900, clientY: 0});
+  assert.ok(run('localPlayer.tx') <= 900 - run('6 * characterScale(560)'));
 });
 
 
-test('background remains square and fountain follows the artwork', () => {
-  const { run, sandbox } = loadApp();
-  const calls = [];
-  sandbox.calls = calls;
-  run(`
-    worldImages.meadow.complete = true;
-    worldImages.meadow.naturalWidth = 1024; worldImages.meadow.naturalHeight = 1024;
-    const backgroundRecorder = { save() {}, restore() {}, drawImage: (...args) => calls.push(args), fillRect() {} };
-    drawEnvironment(backgroundRecorder, 320, 600, 'meadow');
-  `);
-  const fullImage = calls.find(call => call.length === 5);
-  assert.deepEqual(Array.from(fullImage.slice(1)), [-280, 0, 600, 600]);
-});
-
-test('player animation advances through four frames in every state', () => {
-  const { sandbox, run } = loadApp();
-  const frames = [];
-  sandbox.frames = frames;
-  run(`
-    drawPixelSprite = (_ctx, _skin, options) => frames.push({ pose: options.pose, frame: options.frame });
-    SPRITE_STATES.forEach(state => {
-      const player = new Character('p', 'PLAYER', 'boy', 0, 0);
-      if (state === 'walk') player.tx = 30;
-      else if (state !== 'idle') player.emote = state;
-      const duration = state === 'idle' || state === 'sleep' ? 16 : 8;
-      for (let frame = 0; frame < 4; frame++) {
-        player.animTimer = frame * duration;
-        player.idleTick = frame * duration;
-        player.draw(ctx);
-      }
+test('room sprites share a foot baseline with the Boy taller than the Girl', () => {
+  const {run, sandbox} = loadApp();
+  const calls = []; sandbox.calls = calls;
+  run(`Object.values(characterImages).forEach(image => {
+      image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256;
     });
+    const recorder = {save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args)};
+    drawPixelSprite(recorder, 'boy', {scale: 10});
+    drawPixelSprite(recorder, 'girl', {scale: 10});`);
+  const boy = calls[0], girl = calls[1];
+  assert.deepEqual(Array.from(girl.slice(1, 5)), [44, 2, 154, 250]);
+  assert.equal(girl[6] + girl[8], boy[6] + boy[8]);
+  // Even the shortest supplied Boy frame has 220 visible pixels in its crop.
+  assert.ok(boy[8] * 220 / 236 > girl[8]);
+  assert.ok(girl[8] > 19 * 11 / 15 * 10); // larger than the previous room size
+});
+
+test('picker uses a larger centered preview for both characters', () => {
+  const {run, sandbox} = loadApp();
+  const calls = []; sandbox.calls = calls;
+  run(`drawPixelSprite = (_ctx, skin, options) => calls.push({skin, ...options});
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
+    renderLoop(100); skinIndex = 1; updatePreviewLabel(); renderLoop(200);`);
+  assert.deepEqual(calls.map(c => c.skin), ['boy', 'girl']);
+  assert.equal(calls[0].scale, 4.35);
+  assert.equal(calls[1].scale, 4.35);
+});
+
+test('picker uses both supplied portraits separately from room sprites', () => {
+  const {run, sandbox, element} = loadApp();
+  assert.equal(run('boyPreviewImage.src'), 'assets/boy-preview.png');
+  assert.equal(run('girlPreviewImage.src'), 'assets/girl-preview.png');
+  assert.equal(run('characterImages.girl.src'), 'assets/frames/girl/idle-0.png');
+  for (const [name, width, height] of [['boy', 1254, 1254], ['girl', 1230, 1278]]) {
+    const png = fs.readFileSync(`assets/${name}-preview.png`);
+    assert.equal(png.readUInt32BE(16), width);
+    assert.equal(png.readUInt32BE(20), height);
+  }
+  const images = [], characters = []; sandbox.images = images; sandbox.characters = characters;
+  element('previewCanvas').width = 192;
+  element('previewCanvas').height = 192;
+  run(`
+    boyPreviewImage.complete = true; boyPreviewImage.naturalWidth = 1254; boyPreviewImage.naturalHeight = 1254;
+    girlPreviewImage.complete = true; girlPreviewImage.naturalWidth = 1230; girlPreviewImage.naturalHeight = 1278;
+    pCtx.drawImage = (...args) => images.push(args);
+    drawPixelSprite = (_ctx, skin) => characters.push(skin);
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
+    renderLoop(100); skinIndex = 1; updatePreviewLabel(); renderLoop(200);
   `);
-  const states = Array.from(run('SPRITE_STATES'));
-  states.forEach((state, index) => {
-    assert.deepEqual(frames.slice(index * 4, index * 4 + 4).map(item => item.pose), [state, state, state, state]);
-    assert.deepEqual(frames.slice(index * 4, index * 4 + 4).map(item => item.frame), [0, 1, 2, 3]);
-  });
+  assert.equal(images.length, 2);
+  assert.equal(images[0][0].src, 'assets/boy-preview.png');
+  assert.deepEqual(Array.from(images[0].slice(1, 5)), [306, 112, 613, 1080]);
+  assert.equal(images[1][0].src, 'assets/girl-preview.png');
+  assert.deepEqual(Array.from(images[1].slice(1, 5)), [272, 13, 692, 1241]);
+  assert.equal(images[0][8], 82);
+  assert.equal(images[1][8], 82);
+  assert.deepEqual(characters, []);
+});
+
+test('room shadows are soft translucent ovals', () => {
+  const {run, sandbox} = loadApp();
+  const ellipses = [], fills = []; sandbox.ellipses = ellipses; sandbox.fills = fills;
+  run(`canvas.height = 560;
+    const shadowCtx = {save() {}, restore() {}, translate() {}, beginPath() {},
+      ellipse: (...args) => ellipses.push(args), fill() { fills.push(this.fillStyle); },
+      fillRect() {}, fillText() {}, measureText() { return {width: 20}; }};
+    drawPixelSprite = () => {};
+    new Character('p', 'P', 'boy', 200, 100).draw(shadowCtx, 0);`);
+  assert.equal(ellipses.length, 1);
+  assert.ok(ellipses[0][2] > ellipses[0][3]);
+  assert.equal(fills[0], 'rgba(26, 24, 36, 0.22)');
+});
+
+test('voice activity detects sound, holds briefly, and stops for muted or removed streams', () => {
+  const {run, sandbox} = loadApp();
+  const track = {enabled: true, muted: false, readyState: 'live'};
+  const stream = {getAudioTracks: () => [track]};
+  let amplitude = 0, disconnected = 0;
+  sandbox.stream = stream;
+  sandbox.window.AudioContext = class {
+    constructor() { this.state = 'running'; }
+    createMediaStreamSource() { return {connect() {}, disconnect() { disconnected++; }}; }
+    createAnalyser() { return {fftSize: 0, getByteTimeDomainData(data) { data.fill(128 + amplitude); }, disconnect() { disconnected++; }}; }
+  };
+  run('monitorVoice("peer", stream)');
+  assert.equal(run('isVoiceActive("peer", 0)'), false);
+  amplitude = 16;
+  assert.equal(run('isVoiceActive("peer", 100)'), true);
+  amplitude = 0;
+  assert.equal(run('isVoiceActive("peer", 300)'), true);
+  assert.equal(run('isVoiceActive("peer", 450)'), false);
+  amplitude = 16;
+  assert.equal(run('isVoiceActive("peer", 500)'), true);
+  track.enabled = false;
+  assert.equal(run('isVoiceActive("peer", 501)'), false);
+  track.enabled = true; track.muted = true;
+  assert.equal(run('isVoiceActive("peer", 502)'), false);
+  track.muted = false; track.readyState = 'ended';
+  assert.equal(run('isVoiceActive("peer", 503)'), false);
+  run('removeVoiceMonitor("peer")');
+  assert.equal(disconnected, 2);
+  assert.equal(run('isVoiceActive("peer", 504)'), false);
+});
+
+test('voice bubble animates three dots and chat text takes priority', () => {
+  const {run, sandbox} = loadApp();
+  const dots = [], labels = []; sandbox.dots = dots; sandbox.labels = labels;
+  run(`canvas.height = 560;
+    const bubbleCtx = {save() {}, restore() {}, translate() {}, beginPath() {}, ellipse() {}, fill() {},
+      fillRect(...args) { if (args[2] === 4 && args[3] === 4) dots.push(this.fillStyle); },
+      fillText(text) { labels.push(text); }, measureText() { return {width: 20}; }};
+    drawPixelSprite = () => {}; isVoiceActive = () => true;
+    const speaker = new Character('p', 'PLAYER', 'boy', 200, 100);
+    speaker.draw(bubbleCtx, 0); speaker.draw(bubbleCtx, 250);
+    speaker.speak('hello'); speaker.draw(bubbleCtx, 500);`);
+  assert.deepEqual(dots, ['#34303c', '#b9b3b6', '#b9b3b6', '#b9b3b6', '#34303c', '#b9b3b6']);
+  assert.ok(labels.includes('hello'));
+});
+
+test('pixel emote assets, picker and local pop-up work', () => {
+  const {run, sandbox, element} = loadApp();
+  const names = ['heart', 'happy', 'sad', 'angry'];
+  assert.deepEqual(Array.from(run('EMOTE_NAMES')), names);
+  for (const name of names) {
+    const png = fs.readFileSync(`assets/emotes/${name}.png`);
+    assert.equal(png.readUInt32BE(16), 32);
+    assert.equal(png.readUInt32BE(20), 32);
+    assert.equal(png[25], 6);
+    assert.equal(run(`emoteImages.${name}.src`), `assets/emotes/${name}.png`);
+  }
+  const sent = [], drawn = []; sandbox.sent = sent; sandbox.drawn = drawn;
+  run(`canvas.width = 800; canvas.height = 450; isHost = true; myId = 'host';
+    localPlayer = new Character('host', 'HOST', 'boy', 400, 400);
+    hostConns.one = {open: true, send: m => sent.push(m)};
+    emoteImages.heart.complete = true; emoteImages.heart.naturalWidth = 32;`);
+  element('emoteTray').hidden = true;
+  element('emoteToggle').onclick();
+  assert.equal(element('emoteTray').hidden, false);
+  assert.equal(element('emoteToggle')['aria-expanded'], 'true');
+  element('emote-heart').onclick();
+  assert.equal(element('emoteTray').hidden, true);
+  assert.equal(run('localPlayer.emote'), 'heart');
+  assert.equal(sent[0].type, 'emote');
+  assert.equal(sent[0].peerId, 'host');
+  assert.equal(sent[0].emote, 'heart');
+  run(`localPlayer.emoteStartedAt = Date.now() - 200;
+    localPlayer.drawEmote({save() {}, restore() {}, drawImage: (...args) => drawn.push(args)}, characterScale(canvas.height));`);
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0][0].src, 'assets/emotes/heart.png');
+  run('localPlayer.emoteStartedAt = Date.now() - EMOTE_DURATION_MS; localPlayer.drawEmote({}, 10)');
+  assert.equal(run('localPlayer.emote'), null);
+  run('sendEmote("not-real")');
+  assert.equal(sent.length, 1);
+});
+
+test('host relays only valid emotes from the actual joined sender', () => {
+  const {run, sandbox} = loadApp();
+  const sent = [], self = []; sandbox.sent = sent; sandbox.self = self;
+  run(`isHost = true; myId = 'host';
+    remotePlayers.alice = new Character('alice', 'ALICE', 'girl', 100, 100);
+    hostConns.alice = {open: true, send: m => self.push(m)};
+    hostConns.bob = {open: true, send: m => sent.push(m)};
+    handleHostData({peer: 'alice'}, {type: 'emote', peerId: 'bob', emote: 'happy'});`);
+  assert.equal(run('remotePlayers.alice.emote'), 'happy');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].peerId, 'alice');
+  assert.equal(sent[0].emote, 'happy');
+  assert.equal(self.length, 0);
+  run(`handleHostData({peer: 'alice'}, {type: 'emote', emote: '__proto__'});
+    handleHostData({peer: 'outsider'}, {type: 'emote', emote: 'sad'});`);
+  assert.equal(sent.length, 1);
+  assert.equal(run('remotePlayers.alice.emote'), 'happy');
+});
+
+test('guest sends and receives emotes through the host', async () => {
+  const {run, sandbox, element} = loadApp();
+  const handlers = {}, peerHandlers = {}, outgoing = [];
+  const conn = {open: true, on: (type, fn) => {handlers[type] = fn;}, send: m => outgoing.push(m)};
+  sandbox.Peer = class {on(type, fn) {peerHandlers[type] = fn;} connect() {return conn;} destroy() {}};
+  sandbox.clearTimeout = () => {};
+  element('joinCodeInput').value = 'AB12';
+  await element('joinBtn').onclick();
+  peerHandlers.open('guest'); handlers.open();
+  handlers.data({type:'welcome', mode:'1on1', environment:'night', players:[{id:'host', name:'HOST', skin:'boy', x:0.5}]});
+  element('emote-sad').onclick();
+  assert.equal(run('localPlayer.emote'), 'sad');
+  assert.equal(outgoing.at(-1).type, 'emote');
+  assert.equal(outgoing.at(-1).emote, 'sad');
+  handlers.data({type:'emote', peerId:'host', emote:'angry'});
+  assert.equal(run('remotePlayers.host.emote'), 'angry');
+  handlers.data({type:'emote', peerId:'host', emote:'constructor'});
+  assert.equal(run('remotePlayers.host.emote'), 'angry');
+  handlers.data({type:'emote', peerId:'missing', emote:'heart'});
+});
+
+test('creating a room shows an animated loader until the peer opens', async () => {
+  const {run, sandbox, element} = loadApp();
+  const handlers = {}, timers = [], cleared = [];
+  let created = 0;
+  sandbox.setTimeout = fn => { timers.push(fn); return timers.length; };
+  sandbox.clearTimeout = id => cleared.push(id);
+  sandbox.Peer = class {constructor() {created++;} on(type, fn) {handlers[type] = fn;} destroy() {}};
+  await element('create1v1Btn').onclick();
+  assert.equal(element('loading-screen').hidden, false);
+  assert.equal(element('menu-screen').style.display, 'none');
+  assert.equal(element('loadingTitle').textContent, 'PREPARING YOUR ROOM');
+  await element('createGroupBtn').onclick();
+  assert.equal(created, 1);
+  const draws = []; sandbox.draws = draws;
+  run(`drawPixelSprite = (_ctx, skin, options) => draws.push({skin, ...options}); renderLoop(450)`);
+  assert.equal(draws[0].skin, 'boy');
+  assert.equal(draws[0].time, 450);
+  handlers.open('host');
+  assert.equal(element('loading-screen').hidden, true);
+  assert.equal(element('room-screen').style.display, 'flex');
+  assert.equal(run('localPlayer.id'), 'host');
+  assert.deepEqual(cleared, [1]);
+  timers[0](); // A late timeout must not undo a successful join.
+  assert.equal(element('room-screen').style.display, 'flex');
+});
+
+test('connection timeout returns to menu and ignores stale peer events on retry', async () => {
+  const {run, sandbox, element} = loadApp();
+  const peers = [], timers = [];
+  sandbox.setTimeout = fn => { timers.push(fn); return timers.length; };
+  sandbox.clearTimeout = () => {};
+  sandbox.Peer = class {constructor() {this.handlers = {}; peers.push(this);} on(t, fn) {this.handlers[t] = fn;} destroy() {this.destroyed = true;}};
+  await element('create1v1Btn').onclick();
+  timers[0]();
+  assert.equal(peers[0].destroyed, true);
+  assert.equal(element('loading-screen').hidden, true);
+  assert.equal(element('menu-screen').style.display, 'flex');
+  assert.match(element('menuStatus').textContent, /TRY AGAIN/);
+  await element('createGroupBtn').onclick();
+  peers[0].handlers.open('stale');
+  assert.equal(element('loading-screen').hidden, false);
+  assert.equal(run('localPlayer'), null);
+  peers[1].handlers.open('new-host');
+  assert.equal(run('localPlayer.id'), 'new-host');
+  assert.equal(run('roomMode'), 'group');
+});
+
+test('joining displays the loader through welcome and handles full or failed rooms', async () => {
+  const {run, sandbox, element} = loadApp();
+  const peers = [], connections = [];
+  sandbox.Peer = class {
+    constructor() {this.handlers = {}; peers.push(this);}
+    on(t, fn) {this.handlers[t] = fn;}
+    connect() {const conn = {open:true, handlers:{}, on(t, fn) {this.handlers[t] = fn;}, send() {}}; connections.push(conn); return conn;}
+    destroy() {this.destroyed = true;}
+  };
+  element('joinCodeInput').value = 'AB12';
+  await element('joinBtn').onclick();
+  assert.equal(element('loadingTitle').textContent, 'JOINING YOUR ROOM');
+  assert.equal(element('loadingDetail').textContent, 'Connecting to AB12');
+  peers[0].handlers.open('guest'); connections[0].handlers.open();
+  assert.equal(element('loading-screen').hidden, false);
+  connections[0].handlers.data({type:'room_full'});
+  assert.equal(element('loading-screen').hidden, true);
+  assert.match(element('menuStatus').textContent, /ROOM IS FULL/);
+  assert.equal(peers[0].destroyed, true);
+  await element('joinBtn').onclick();
+  peers[1].handlers.open('guest2'); connections[1].handlers.open();
+  connections[0].handlers.data({type:'welcome', mode:'1on1', environment:'night', players:[]});
+  assert.equal(element('loading-screen').hidden, false);
+  connections[1].handlers.data({type:'welcome', mode:'1on1', environment:'night', players:[]});
+  assert.equal(element('loading-screen').hidden, true);
+  assert.equal(element('room-screen').style.display, 'flex');
+  assert.equal(run('localPlayer.id'), 'guest2');
+});
+
+test('peer construction and pre-welcome errors leave the loader and allow retry', async () => {
+  const {sandbox, element} = loadApp();
+  sandbox.Peer = class {constructor() {throw new Error('offline');}};
+  await element('create1v1Btn').onclick();
+  assert.equal(element('loading-screen').hidden, true);
+  assert.equal(element('menu-screen').style.display, 'flex');
+  assert.match(element('menuStatus').textContent, /TRY AGAIN/);
+  const handlers = {};
+  sandbox.Peer = class {on(t, fn) {handlers[t] = fn;} destroy() {}};
+  element('joinCodeInput').value = 'AB12';
+  await element('joinBtn').onclick();
+  assert.equal(element('loading-screen').hidden, false);
+  handlers.error({type:'network'});
+  assert.equal(element('loading-screen').hidden, true);
+  assert.match(element('menuStatus').textContent, /COULD NOT CONNECT/);
 });
