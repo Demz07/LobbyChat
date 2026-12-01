@@ -35,9 +35,10 @@ const SKINS = ["boy", "girl", "cat", "frog", "angel", "devil", "scarf", "snowman
 // fallback until the images have loaded (or if an asset is unavailable).
 const characterImages = Object.fromEntries(SKINS.map(skin => {
   const image = new Image();
-  image.src = `assets/characters/${skin}.png`;
+  image.src = `assets/sprites/${skin}.png`;
   return [skin, image];
 }));
+const SPRITE_STATES = ["idle", "walk", "sit", "wave", "love", "mad", "dance", "sleep"];
 const EMOTES = ["sit", "wave", "love", "mad", "dance", "sleep"];
 const emoteImages = Object.fromEntries(EMOTES.map(emote => {
   const image = new Image();
@@ -83,18 +84,16 @@ const CHARACTER_PALETTES = {
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
-  const { pose = "idle", expression = "normal", bobY = 0, facing = 1, scale = 2.5 } = options;
+  const { pose = "idle", expression = "normal", bobY = 0, facing = 1, scale = 2.5, frame: frameIndex = 0 } = options;
   const image = characterImages[skin];
   if (image && image.complete && image.naturalWidth && image.naturalHeight) {
-    // Animate the generated still sprite gently while keeping its feet planted.
+    const row = Math.max(0, SPRITE_STATES.indexOf(pose));
+    const column = ((Math.floor(frameIndex) % 4) + 4) % 4;
     ctx.save();
     ctx.scale(facing, 1);
-    ctx.translate(0, 6 * scale + Math.round(bobY));
-    if (pose === "walk") ctx.rotate(-0.08);
-    if (pose === "wave") ctx.rotate(0.12);
-    const height = (pose === "sit" ? 19 : 24) * scale;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, -8 * scale, -height, 16 * scale, height);
+    ctx.drawImage(image, column * 64, row * 96, 64, 96,
+      -8 * scale, -18 * scale, 16 * scale, 24 * scale);
     ctx.restore();
     return;
   }
@@ -105,7 +104,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
     frame[16] = "..111441.1411...".split("");
     frame[17] = "..14411...1441..".split("");
     frame[18] = "..1111....1111..".split("");
-  } else if (pose === "sit") {
+  } else if (pose === "sit" || pose === "sleep") {
     frame[16] = "..14444444441...".split("");
     frame[17] = "..14441144441...".split("");
     frame[18] = "..1111..11111...".split("");
@@ -230,63 +229,29 @@ class Character {
 
   draw(ctx) {
     ctx.save();
-    let offsetX = 0;
-    let offsetY = 0;
-    let pose = "idle";
-    let expression = "normal";
-    let bobY = 0;
-
     const isMoving = Math.hypot(this.tx - this.x, this.ty - this.y) > 2;
+    const pose = isMoving ? "walk" : (this.emote || "idle");
+    const ticks = isMoving ? this.animTimer : this.idleTick;
+    const frameDuration = pose === "idle" || pose === "sleep" ? 16 : 8;
+    const frame = Math.floor(ticks / frameDuration) % 4;
+    ctx.translate(Math.round(this.x), Math.round(this.y));
 
-    if (isMoving) {
-      pose = Math.floor(this.animTimer / 8) % 2 === 1 ? "walk" : "idle";
-    } else {
-      // Natural Idle Blink + Subtle Breathing
-      const blinkCycle = this.idleTick % 190;
-      if (blinkCycle > 180) expression = "blink";
-      if (Math.floor(this.idleTick / 32) % 2 === 1) bobY = 0.6;
-
-      // Active Emote Overrides
-      if (this.emote === "sit") {
-        pose = "sit";
-      } else if (this.emote === "wave") {
-        pose = Math.floor(this.idleTick / 10) % 2 === 0 ? "wave" : "idle";
-        expression = "happy";
-      } else if (this.emote === "love") {
-        expression = "happy";
-        offsetY = -Math.abs(Math.sin(this.idleTick * 0.2)) * 12;
-      } else if (this.emote === "mad") {
-        expression = "mad";
-        offsetX = this.idleTick % 4 < 2 ? -1 : 1;
-      } else if (this.emote === "dance") {
-        pose = Math.floor(this.idleTick / 10) % 2 === 0 ? "walk" : "wave";
-        offsetY = Math.floor(this.idleTick / 10) % 2 === 0 ? -3 : 0;
-        if (this.idleTick % 24 === 0) this.facing *= -1;
-      } else if (this.emote === "sleep") {
-        pose = "sit";
-        expression = "sleep";
-      }
-    }
-
-    ctx.translate(Math.round(this.x + offsetX), Math.round(this.y + offsetY));
-
-    // Ground Shadow (shrinks slightly if jumping)
+    // Ground shadow stays anchored beneath the sprite.
     ctx.fillStyle = "#6c947d88";
-    ctx.fillRect(-14, 14 - Math.round(offsetY), 28, 5);
+    ctx.fillRect(-14, 14, 28, 5);
 
     // Name Tag below feet
     ctx.font = '8px "Silkscreen", monospace';
     ctx.textAlign = "center";
     const nameWidth = ctx.measureText(this.name).width + 10;
     ctx.fillStyle = "#293548";
-    ctx.fillRect(-nameWidth / 2, 19 - Math.round(offsetY), nameWidth, 13);
+    ctx.fillRect(-nameWidth / 2, 19, nameWidth, 13);
     ctx.fillStyle = "#fff9e8";
-    ctx.fillText(this.name, 0, 28 - Math.round(offsetY));
+    ctx.fillText(this.name, 0, 28);
 
     drawPixelSprite(ctx, this.skin, {
       pose,
-      expression,
-      bobY,
+      frame,
       facing: this.facing,
       scale: 2.5,
     });
@@ -1017,8 +982,8 @@ const worldImages = Object.fromEntries(["meadow", "garden", "snow"].map(world =>
 }));
 
 // Source coordinates of each fountain's water basin in the 1024px artwork.
-// The fountains all sit in the bottom-right nine-slice, so this mapping keeps
-// the overlay anchored to the artwork as the viewport changes aspect ratio.
+// The image is uniformly scaled to cover the viewport and anchored to the
+// bottom right, keeping the fountain visible as the viewport changes shape.
 const FOUNTAIN_CENTERS = {
   meadow: { x: 872 / 1024, y: 897 / 1024 },
   garden: { x: 867 / 1024, y: 885 / 1024 },
@@ -1027,9 +992,10 @@ const FOUNTAIN_CENTERS = {
 
 function fountainPosition(width, height, world) {
   const center = FOUNTAIN_CENTERS[world] || FOUNTAIN_CENTERS.meadow;
-  const unit = Math.min(width, height) / 1024;
-  return { x: width - (1 - center.x) * 1024 * unit,
-    y: height - (1 - center.y) * 1024 * unit, unit };
+  const size = Math.max(width, height);
+  const unit = size / 1024;
+  return { x: width - (1 - center.x) * size,
+    y: height - (1 - center.y) * size, unit };
 }
 
 // Small pixel glints and droplets cycle over the fixed water, not the scenery.
@@ -1056,18 +1022,13 @@ function drawFountainWater(ctx, width, height, world, time = 0) {
 function drawEnvironment(ctx, width, height, world, time = 0) {
   const image = worldImages[world];
   if (image && image.complete && image.naturalWidth && image.naturalHeight) {
-    // Nine slices keep trees and the fountain proportionate on tall and wide screens.
-    const sx = [0, image.naturalWidth * .21, image.naturalWidth * .79, image.naturalWidth];
-    const sy = [0, image.naturalHeight * .21, image.naturalHeight * .79, image.naturalHeight];
-    const edge = Math.min(width, height) * .21;
-    const dx = [0, edge, width - edge, width];
-    const dy = [0, edge, height - edge, height];
+    // Cover the viewport without distortion. Anchor to the bottom right so
+    // the fountain remains visible when portrait/landscape crops the artwork.
+    const size = Math.max(width, height);
+    if (size <= 0) return;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
-      ctx.drawImage(image, sx[x], sy[y], sx[x + 1] - sx[x], sy[y + 1] - sy[y],
-        dx[x], dy[y], dx[x + 1] - dx[x], dy[y + 1] - dy[y]);
-    }
+    ctx.drawImage(image, width - size, height - size, size, size);
     ctx.restore();
     drawFountainWater(ctx, width, height, world, time);
     return;
@@ -1122,7 +1083,7 @@ function drawEnvironment(ctx, width, height, world, time = 0) {
 }
 
 function renderLoop(time = 0) {
-  // Animate Menu Preview (Idle Breathing & Blinking)
+  // Animate the four-frame idle preview.
   if (menuScreen.style.display !== "none") {
     previewTick++;
     pCtx.clearRect(0, 0, 96, 96);
@@ -1134,6 +1095,7 @@ function renderLoop(time = 0) {
       pose: "idle",
       expression: expr,
       bobY: bob,
+      frame: Math.floor(previewTick / 16) % 4,
       facing: 1,
       scale: 3.5,
     });

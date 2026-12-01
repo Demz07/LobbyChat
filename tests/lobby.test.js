@@ -95,8 +95,10 @@ test('fountain water animates at the artwork position on different viewport shap
   assert.notDeepEqual(frames.slice(0, 4), frames.slice(4, 8));
   const portrait = run('fountainPosition(320, 600, "meadow")');
   const landscape = run('fountainPosition(600, 320, "meadow")');
-  assert.ok(portrait.x > 250 && portrait.y > 540);
-  assert.ok(landscape.x > 540 && landscape.y > 250);
+  assert.ok(Math.abs(portrait.x - (320 - (1 - 872 / 1024) * 600)) < .001);
+  assert.ok(Math.abs(portrait.y - 897 / 1024 * 600) < .001);
+  assert.ok(Math.abs(landscape.x - 872 / 1024 * 600) < .001);
+  assert.ok(Math.abs(landscape.y - (320 - (1 - 897 / 1024) * 600)) < .001);
 });
 
 
@@ -105,17 +107,27 @@ test('generated character assets are used for every skin and can render', () => 
   const skins = Array.from(run('SKINS'));
   for (const skin of skins) {
     assert.equal(fs.existsSync(`assets/characters/${skin}.png`), true, skin);
-    assert.equal(run(`characterImages["${skin}"].src`), `assets/characters/${skin}.png`);
+    assert.equal(run(`characterImages["${skin}"].src`), `assets/sprites/${skin}.png`);
+    const png = fs.readFileSync(`assets/sprites/${skin}.png`);
+    assert.equal(png.readUInt32BE(16), 256);
+    assert.equal(png.readUInt32BE(20), 768);
   }
   assert.equal(fs.existsSync('assets/emotes/sit.png'), true);
   const calls = [];
   sandbox.calls = calls;
   run(`
-    Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 64; image.naturalHeight = 96; });
+    Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 768; });
     const recorder = { save() {}, restore() {}, scale() {}, translate() {}, rotate() {}, drawImage: (...args) => calls.push(args) };
-    SKINS.forEach(skin => ['idle', 'walk', 'sit', 'wave'].forEach(pose => drawPixelSprite(recorder, skin, { pose })));
+    SKINS.forEach(skin => SPRITE_STATES.forEach(pose => [0, 1, 2, 3].forEach(frame => drawPixelSprite(recorder, skin, { pose, frame }))));
   `);
-  assert.equal(calls.length, skins.length * 4);
+  assert.equal(calls.length, skins.length * 8 * 4);
+  for (let row = 0; row < 8; row++) for (let frame = 0; frame < 4; frame++) {
+    const args = calls[row * 4 + frame];
+    assert.equal(args[1], frame * 64);
+    assert.equal(args[2], row * 96);
+    assert.equal(args[3], 64);
+    assert.equal(args[4], 96);
+  }
 });
 
 
@@ -135,4 +147,44 @@ test('generated emote images exist and are rendered for every emote', () => {
     EMOTES.forEach(name => { const character = new Character('p', 'PLAYER', 'boy', 0, 0); character.emote = name; character.drawEmoteParticle(emoteRecorder); });
   `);
   assert.equal(calls.length, names.length);
+});
+
+
+test('background remains square and fountain follows the artwork', () => {
+  const { run, sandbox } = loadApp();
+  const calls = [];
+  sandbox.calls = calls;
+  run(`
+    worldImages.meadow.complete = true;
+    worldImages.meadow.naturalWidth = 1024; worldImages.meadow.naturalHeight = 1024;
+    const backgroundRecorder = { save() {}, restore() {}, drawImage: (...args) => calls.push(args), fillRect() {} };
+    drawEnvironment(backgroundRecorder, 320, 600, 'meadow');
+  `);
+  const fullImage = calls.find(call => call.length === 5);
+  assert.deepEqual(Array.from(fullImage.slice(1)), [-280, 0, 600, 600]);
+});
+
+test('player animation advances through four frames in every state', () => {
+  const { sandbox, run } = loadApp();
+  const frames = [];
+  sandbox.frames = frames;
+  run(`
+    drawPixelSprite = (_ctx, _skin, options) => frames.push({ pose: options.pose, frame: options.frame });
+    SPRITE_STATES.forEach(state => {
+      const player = new Character('p', 'PLAYER', 'boy', 0, 0);
+      if (state === 'walk') player.tx = 30;
+      else if (state !== 'idle') player.emote = state;
+      const duration = state === 'idle' || state === 'sleep' ? 16 : 8;
+      for (let frame = 0; frame < 4; frame++) {
+        player.animTimer = frame * duration;
+        player.idleTick = frame * duration;
+        player.draw(ctx);
+      }
+    });
+  `);
+  const states = Array.from(run('SPRITE_STATES'));
+  states.forEach((state, index) => {
+    assert.deepEqual(frames.slice(index * 4, index * 4 + 4).map(item => item.pose), [state, state, state, state]);
+    assert.deepEqual(frames.slice(index * 4, index * 4 + 4).map(item => item.frame), [0, 1, 2, 3]);
+  });
 });
