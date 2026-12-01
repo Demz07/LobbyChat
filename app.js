@@ -186,7 +186,7 @@ const starwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/starwave/walk-${index}.png`;
   return image;
 });
-// Keep Naruto’s front-facing idle separate from his supplied right-facing walk.
+// Keep Naruto’s front-facing idle and two supplied walking directions separate.
 const narutoIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/naruto/idle-${index}.png`;
@@ -195,6 +195,11 @@ const narutoIdleFrames = Array.from({ length: 9 }, (_, index) => {
 const narutoWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/naruto/walk-right-${index}.png`;
+  return image;
+});
+const narutoWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/naruto/walk-left-${index}.png`;
   return image;
 });
 const characterImages = {
@@ -254,21 +259,22 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   } else if (skin === "naruto") {
-    // Do not mirror his outfit: use idle while walking left until the
-    // separately supplied left-facing frames are available.
+    // Both walk directions have their own artwork to preserve outfit details.
+    // Fall back to idle or the original portrait while frames load.
     const idleIndex = Math.floor(Math.max(0, time) / NARUTO_IDLE_FRAME_MS) % narutoIdleFrames.length;
     const idle = narutoIdleFrames[idleIndex];
     if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
-    if (moving && facing > 0) {
-      const index = Math.floor(Math.max(0, time) / NARUTO_WALK_FRAME_MS) % narutoWalkRightFrames.length;
-      const frame = narutoWalkRightFrames[index];
+    if (moving) {
+      const frames = facing < 0 ? narutoWalkLeftFrames : narutoWalkRightFrames;
+      const index = Math.floor(Math.max(0, time) / NARUTO_WALK_FRAME_MS) % frames.length;
+      const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
   // Other characters mirror their east-facing walks. Naruto uses the supplied
-  // right-facing frames as-is and never mirrors his outfit.
+  // left- and right-facing frames as-is and never mirrors his outfit.
   const forwardStill = skin === "naruto" || skin === "hinata" || (skin === "starwave" && image === characterImages.starwave);
   ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
@@ -292,7 +298,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
   } else if (skin === "naruto" || skin === "hinata") {
     const height = 16.5 * scale;
     if (skin === "naruto" && image !== characterImages.naruto) {
-      // Fixed union of idle and right walk frames; preserve center and baseline.
+      // Fixed union of idle and both walks; preserve center and baseline.
       const pixelScale = height / 253;
       ctx.drawImage(image, 64, 0, 126, 253, -64 * pixelScale, 4 * scale - height, 126 * pixelScale, height);
     } else {
