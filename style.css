@@ -408,3 +408,12 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
   .mobile-landscape .join-button span { display: none; }
   .mobile-landscape .status-msg { margin-top: 3px; min-height: 0; font-size: 8px; }
 }
+
+/* Keep longer avatar names readable in the smallest landscape window. */
+@container lobby (max-width: 450px) {
+  .skin-selector { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "label label" "previous next"; min-height: 42px; }
+  .skin-label { grid-area: label; padding-top: 2px; font-size: 8px; line-height: 1.2; }
+  #prevSkinBtn { grid-area: previous; }
+  #nextSkinBtn { grid-area: next; }
+  .skin-arrow { width: 100%; min-height: 23px; font-size: 15px; line-height: 1; }
+}
