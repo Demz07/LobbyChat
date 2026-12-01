@@ -31,6 +31,20 @@ async function getPeerConfig() {
 // ==========================================
 const SKINS = ["boy", "girl", "cat", "frog", "angel", "devil", "scarf", "snowman", "reindeer"];
 
+// Generated, transparent character sprites. The drawn sprites remain as a
+// fallback until the images have loaded (or if an asset is unavailable).
+const characterImages = Object.fromEntries(SKINS.map(skin => {
+  const image = new Image();
+  image.src = `assets/characters/${skin}.png`;
+  return [skin, image];
+}));
+const EMOTES = ["sit", "wave", "love", "mad", "dance", "sleep"];
+const emoteImages = Object.fromEntries(EMOTES.map(emote => {
+  const image = new Image();
+  image.src = `assets/emotes/${emote}.png`;
+  return [emote, image];
+}));
+
 // A 16 x 20 pixel base gives every character a shared silhouette, while the
 // palettes, hairstyles and accessories make each outfit immediately distinct.
 const CHARACTER_FRAME = [
@@ -70,6 +84,20 @@ const CHARACTER_PALETTES = {
 
 function drawPixelSprite(ctx, skin, options = {}) {
   const { pose = "idle", expression = "normal", bobY = 0, facing = 1, scale = 2.5 } = options;
+  const image = characterImages[skin];
+  if (image && image.complete && image.naturalWidth && image.naturalHeight) {
+    // Animate the generated still sprite gently while keeping its feet planted.
+    ctx.save();
+    ctx.scale(facing, 1);
+    ctx.translate(0, 6 * scale + Math.round(bobY));
+    if (pose === "walk") ctx.rotate(-0.08);
+    if (pose === "wave") ctx.rotate(0.12);
+    const height = (pose === "sit" ? 19 : 24) * scale;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, -8 * scale, -height, 16 * scale, height);
+    ctx.restore();
+    return;
+  }
   const colors = CHARACTER_PALETTES[skin] || CHARACTER_PALETTES.scarf;
   const palette = { "1": "#293548", "2": colors[0], "3": colors[1], "4": colors[2], "5": colors[3] };
   const frame = CHARACTER_FRAME.map(row => row.split(""));
@@ -278,11 +306,18 @@ class Character {
 
   drawEmoteParticle(ctx) {
     ctx.save();
-    const floatY = -55 - Math.sin(this.idleTick * 0.12) * 4;
+    const floatY = -64 - Math.sin(this.idleTick * 0.12) * 4;
     ctx.font = '12px "Silkscreen", monospace';
     ctx.textAlign = "center";
 
-    if (this.emote === "love") {
+    const image = emoteImages[this.emote];
+    if (image && image.complete && image.naturalWidth && image.naturalHeight) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(image, -12, floatY - 20, 24, 24);
+    } else if (this.emote === "sit") {
+      ctx.fillStyle = "#64748b";
+      ctx.fillText("SIT", 0, floatY);
+    } else if (this.emote === "love") {
       ctx.fillStyle = "#f43f5e";
       ctx.fillText("♥", 0, floatY);
     } else if (this.emote === "mad") {
@@ -310,7 +345,7 @@ class Character {
     const w = Math.min(Math.max(ctx.measureText(txt).width + 16, 42), 180);
     const h = 24;
     const bx = -w / 2;
-    const by = -76;
+    const by = -90;
 
     ctx.fillStyle = "#000";
     ctx.fillRect(bx + 3, by + 3, w, h);

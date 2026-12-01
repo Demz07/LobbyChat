@@ -98,3 +98,41 @@ test('fountain water animates at the artwork position on different viewport shap
   assert.ok(portrait.x > 250 && portrait.y > 540);
   assert.ok(landscape.x > 540 && landscape.y > 250);
 });
+
+
+test('generated character assets are used for every skin and can render', () => {
+  const { run, sandbox } = loadApp();
+  const skins = Array.from(run('SKINS'));
+  for (const skin of skins) {
+    assert.equal(fs.existsSync(`assets/characters/${skin}.png`), true, skin);
+    assert.equal(run(`characterImages["${skin}"].src`), `assets/characters/${skin}.png`);
+  }
+  assert.equal(fs.existsSync('assets/emotes/sit.png'), true);
+  const calls = [];
+  sandbox.calls = calls;
+  run(`
+    Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 64; image.naturalHeight = 96; });
+    const recorder = { save() {}, restore() {}, scale() {}, translate() {}, rotate() {}, drawImage: (...args) => calls.push(args) };
+    SKINS.forEach(skin => ['idle', 'walk', 'sit', 'wave'].forEach(pose => drawPixelSprite(recorder, skin, { pose })));
+  `);
+  assert.equal(calls.length, skins.length * 4);
+});
+
+
+test('generated emote images exist and are rendered for every emote', () => {
+  const { run, sandbox } = loadApp();
+  const names = Array.from(run('EMOTES'));
+  for (const name of names) {
+    assert.equal(fs.existsSync(`assets/emotes/${name}.png`), true, name);
+    assert.equal(run(`emoteImages["${name}"].src`), `assets/emotes/${name}.png`);
+    assert.match(fs.readFileSync('index.html', 'utf8'), new RegExp(`data-emote="${name}"[^>]*><img src="assets/emotes/${name}\\.png"`));
+  }
+  const calls = [];
+  sandbox.calls = calls;
+  run(`
+    Object.values(emoteImages).forEach(image => { image.complete = true; image.naturalWidth = 48; image.naturalHeight = 48; });
+    const emoteRecorder = { save() {}, restore() {}, drawImage: (...args) => calls.push(args) };
+    EMOTES.forEach(name => { const character = new Character('p', 'PLAYER', 'boy', 0, 0); character.emote = name; character.drawEmoteParticle(emoteRecorder); });
+  `);
+  assert.equal(calls.length, names.length);
+});
