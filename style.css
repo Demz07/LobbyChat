@@ -356,3 +356,55 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
 @media (prefers-reduced-motion: reduce) {
   .loading-sparkle, .loading-dots span { animation: none; }
 }
+
+/* Mobile portrait guidance; orientation locking is only attempted on a tap. */
+.orientation-prompt { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); background: #101e25; }
+.orientation-prompt[hidden], .orientation-prompt [hidden] { display: none; }
+.orientation-card { width: min(100%, 330px); padding: 26px 20px; border: 1px solid #53605e; box-shadow: 6px 6px 0 #0b171c; background: #1a2d33; text-align: center; }
+.orientation-icon { width: 57px; height: 38px; margin: 0 auto 22px; border: 3px solid #d3a19b; position: relative; color: #f0d6aa; font: 25px/32px monospace; }
+.orientation-icon::after { content: ''; position: absolute; right: 3px; top: 13px; width: 4px; height: 6px; background: #d3a19b; }
+.orientation-eyebrow { color: #d39c97; font-size: 8px; letter-spacing: .08em; }
+#orientationTitle { margin: 10px 0 12px; font-size: 14px; line-height: 1.5; font-weight: 400; }
+#orientationHelp { color: #c8b9ad; font: 14px/1.5 monospace; margin: 0 0 20px; }
+#landscapeBtn { min-height: 42px; width: 100%; padding: 10px; font-size: 10px; }
+.orientation-skip { display: block; width: 100%; padding: 14px 6px 3px; border: 0; color: #aeb6ae; background: transparent; font-size: 8px; }
+.orientation-skip:hover { color: #f0d6aa; }
+
+/* Use the available mobile landscape viewport without distorting room art. */
+@media (pointer: coarse) {
+  .mobile-landscape #pixel-window, .mobile-landscape #pixel-window.in-room { left: 0; top: 0; width: 100%; height: 100%; aspect-ratio: auto; transform: none; border: 0; box-shadow: none; }
+  .mobile-landscape #pixel-window.in-room #room-screen { flex: 1 1 auto; }
+  .mobile-landscape #pixel-window.in-room #scene-stage { flex: 1 1 auto; min-height: 0; width: 100%; aspect-ratio: auto; }
+  .mobile-landscape #pixel-window.in-room .chat-bar { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); padding-bottom: max(5px, env(safe-area-inset-bottom)); }
+}
+@media (pointer: coarse) and (max-height: 600px) {
+  .mobile-landscape #pixel-window:not(.in-room) header { min-height: 40px; padding: 4px 10px; }
+  .mobile-landscape #menu-screen { padding: 9px 12px; }
+  .mobile-landscape .menu-content { gap: 6px 10px; }
+  .mobile-landscape .menu-heading { padding: 0; }
+  .mobile-landscape .eyebrow, .mobile-landscape .section-note, .mobile-landscape .menu-footnote, .mobile-landscape .create-row small, .mobile-landscape .preview-label, .mobile-landscape .preview-caption { display: none !important; }
+  .mobile-landscape .menu-title { margin: 0; font-size: 19px; }
+  .mobile-landscape .menu-heading p { display: none; }
+  .mobile-landscape .section-heading { font-size: 7px; padding-bottom: 3px; }
+  .mobile-landscape .avatar-card, .mobile-landscape .room-card { margin-top: 5px; min-height: 0; }
+  .mobile-landscape .avatar-card { grid-template-columns: minmax(0, 44%) minmax(0, 1fr); }
+  .mobile-landscape .avatar-stage { min-height: 105px; }
+  .mobile-landscape #previewCanvas { width: 110px; max-width: none; }
+  .mobile-landscape .avatar-details { padding: 5px; gap: 3px; }
+  .mobile-landscape .avatar-details label { margin-top: 2px; }
+  .mobile-landscape .field-label, .mobile-landscape .create-label { font-size: 7px; }
+  .mobile-landscape .skin-selector, .mobile-landscape .input-pixel { min-height: 32px; }
+  .mobile-landscape .skin-arrow { width: 25px; min-height: 30px; }
+  .mobile-landscape .input-pixel { padding: 5px; }
+  .mobile-landscape .room-card { padding: 6px; }
+  .mobile-landscape .create-label { margin: 0 0 4px; }
+  .mobile-landscape .create-row { flex-direction: row; gap: 4px; }
+  .mobile-landscape .create-row .btn-pixel { min-height: 32px; padding: 5px; }
+  .mobile-landscape .create-row .btn-pixel span { font-size: 8px; }
+  .mobile-landscape .create-row .btn-pixel span b { display: none; }
+  .mobile-landscape .divider { margin: 7px 0 5px; font-size: 7px; }
+  .mobile-landscape .join-row { gap: 4px; }
+  .mobile-landscape .join-button { min-width: 46px; min-height: 32px; padding: 5px; font-size: 8px; }
+  .mobile-landscape .join-button span { display: none; }
+  .mobile-landscape .status-msg { margin-top: 3px; min-height: 0; font-size: 8px; }
+}
