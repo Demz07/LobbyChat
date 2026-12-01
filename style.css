@@ -439,7 +439,10 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
 /* The YouTube player stays visible while listening; minimize only the controls. */
 .music-panel { position: fixed; z-index: 50; right: 12px; bottom: 12px; width: min(620px, calc(100vw - 20px)); max-height: calc(100dvh - 20px); overflow: auto; border: 1px solid #6c7b74; background: #192e34; box-shadow: 5px 5px 0 #0b171c; color: #ead8ca; font-size: 8px; }
 .music-panel[hidden] { display: none; }
-.music-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #14272d; border-bottom: 1px solid #435957; }
+.music-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; background: #14272d; border-bottom: 1px solid #435957; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.music-head:focus-visible { outline: 2px solid #eac393; outline-offset: -2px; }
+.music-panel.dragging .music-head { cursor: grabbing; }
+.music-drag-grip { color: #a7b3a9; font: bold 15px/1 monospace; letter-spacing: -4px; margin-right: 5px; }
 .music-head strong { color: #e9c4a9; font-size: 9px; }
 .music-head div { display: flex; gap: 4px; }
 .music-head button { min-width: 28px; min-height: 25px; font: 16px/1 monospace; }
@@ -475,7 +478,6 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
   .music-controls { width: 100%; }
   .music-video-column { width: 200px; }
   .music-queue { max-height: 110px; }
-  .music-head { position: sticky; top: 0; z-index: 1; }
 }
 @media (max-width: 900px), (pointer: coarse) { .music-add-form input { font-size: 16px; } }
 
