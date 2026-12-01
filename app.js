@@ -296,7 +296,8 @@ function drawPixelSprite(ctx, skin, options = {}) {
       ctx.drawImage(image, 61, 0, 137, 256, -67 * pixelScale, 4 * scale - height, 137 * pixelScale, height);
     }
   } else if (skin === "naruto" || skin === "hinata") {
-    const height = 16.5 * scale;
+    // Naruto is slightly taller; preserve the same height in every animation.
+    const height = (skin === "naruto" ? 17.4 : 16.5) * scale;
     if (skin === "naruto" && image !== characterImages.naruto) {
       // Fixed union of idle and both walks; preserve center and baseline.
       const pixelScale = height / 253;

@@ -1108,7 +1108,7 @@ test('Naruto and Hinata keep the supplied stills for picker and room, with a com
       assert.equal(draw[0].src, `assets/${skin}.png`);
       assert.deepEqual(Array.from(draw.slice(1, 5)), crop);
       assert.ok(Math.abs(draw[6] + draw[8] - 40) < 1e-9);
-      assert.equal(draw[8], 165);
+      assert.ok(Math.abs(draw[8] - (skin === 'naruto' ? 174 : 165)) < 1e-9);
     }
     assert.deepEqual(scales.splice(0).map(scale => Array.from(scale)), [[1, 1], [1, 1]]);
     const preview = previews.pop();
@@ -1250,4 +1250,34 @@ test('Naruto uses all supplied left-facing walks without mirroring, then returns
   assert.deepEqual(Array.from(scales[12]), [1, 1]);
   assert.deepEqual(Array.from(calls[10].slice(1)), Array.from(calls[0].slice(1)));
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
+});
+
+
+test('Naruto stays slightly taller in idle, both walks and portrait fallback', () => {
+  const {run, sandbox} = loadApp();
+  const calls = []; sandbox.calls = calls;
+  run(`characterImages.naruto.complete = characterImages.hinata.complete = true;
+    characterImages.naruto.naturalWidth = characterImages.hinata.naturalWidth = 256;
+    characterImages.naruto.naturalHeight = characterImages.hinata.naturalHeight = 256;
+    [narutoIdleFrames, narutoWalkRightFrames, narutoWalkLeftFrames].forEach(frames => frames.forEach(image => {
+      image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256;
+    }));
+    const recorder = {save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args)};
+    drawPixelSprite(recorder, 'naruto', {scale:10});
+    drawPixelSprite(recorder, 'naruto', {scale:10, moving:true, facing:1});
+    drawPixelSprite(recorder, 'naruto', {scale:10, moving:true, facing:-1});
+    narutoIdleFrames[0].complete = false;
+    drawPixelSprite(recorder, 'naruto', {scale:10});
+    drawPixelSprite(recorder, 'hinata', {scale:10});`);
+  const [idle, right, left, fallback, hinata] = calls;
+  assert.match(idle[0].src, /idle-0/);
+  assert.match(right[0].src, /walk-right-0/);
+  assert.match(left[0].src, /walk-left-0/);
+  assert.equal(fallback[0].src, 'assets/naruto.png');
+  for (const draw of [idle, right, left, fallback]) {
+    assert.ok(Math.abs(draw[8] - 174) < 1e-9);
+    assert.ok(Math.abs(draw[6] + draw[8] - 40) < 1e-9);
+    assert.ok(draw[8] > hinata[8] && draw[8] < 184);
+  }
+  assert.ok(Math.abs(hinata[6] + hinata[8] - 40) < 1e-9);
 });
