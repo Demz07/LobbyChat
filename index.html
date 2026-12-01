@@ -2,157 +2,131 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
-    />
-    <title>Pixel Lobby - Chat & Voice Call</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>LofiChat - Chat & Voice Call</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="style.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css?v=loading1" />
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <script src="app.js" defer></script>
+    <script src="app.js?v=loading1" defer></script>
   </head>
   <body>
-    <!-- Shown in main browser tab when popped out on top -->
     <div id="pip-placeholder">
-      <div class="pip-title">LOBBY IS PINNED ON TOP!</div>
-      <p class="pip-desc">
-        Keep this tab open in the background. Your floating chat window stays
-        visible even when you switch tabs or apps.
-      </p>
-      <button id="returnTabBtn" class="btn-pixel primary">
-        BRING BACK TO TAB
-      </button>
+      <div class="pip-title">YOUR ROOM IS PINNED</div>
+      <p class="pip-desc">Keep this tab open while your room floats on top.</p>
+      <button id="returnTabBtn" class="btn-pixel primary">RETURN TO TAB</button>
     </div>
 
-    <!-- Main Mount Container -->
     <div id="app-mount">
       <div id="pixel-window">
-        <!-- HEADER -->
         <header id="win-header">
           <div class="header-left" id="menu-header-info">
-            <span class="header-title">PIXEL LOBBY</span>
+            <span class="brand-mark" aria-hidden="true">✦</span>
+            <span class="header-title">lofi<span>chat</span></span>
           </div>
-
           <div class="header-left" id="room-header-info" style="display: none">
             <span class="mode-pill" id="modeBadge">1v1</span>
-            <span class="retro-badge" id="roomCodeBtn" title="Copy invite link"
-              >CODE</span
-            >
+            <button class="retro-badge" id="roomCodeBtn" title="Copy invite link" aria-label="Copy room invite link">CODE</button>
           </div>
-
           <div class="header-controls">
-            <button
-              id="pinBtn"
-              class="btn-pixel"
-              title="Float window over other tabs & apps"
-            >
-              PIN TOP
-            </button>
-            <span
-              id="room-controls"
-              style="display: none; gap: 5px; align-items: center"
-            >
-              <button id="micBtn" class="btn-pixel">MIC</button>
-              <button id="leaveBtn" class="btn-pixel danger">X</button>
+            <button id="pinBtn" class="btn-pixel header-button" title="Float window over other tabs and apps">PIN</button>
+            <span id="room-controls" style="display: none; gap: 6px; align-items: center">
+              <button id="micBtn" class="btn-pixel header-button" aria-label="Turn microphone on">MIC OFF</button>
+              <button id="leaveBtn" class="btn-pixel header-button danger" aria-label="Leave room">LEAVE</button>
             </span>
           </div>
         </header>
 
-        <!-- 1. START MENU -->
-        <div id="menu-screen">
-          <div class="menu-heading"><h1 class="menu-title">Choose your character</h1><p>Create a room or join a friend.</p></div>
-
-          <div class="avatar-box">
-            <div class="avatar-stage"><canvas id="previewCanvas" width="96" height="96" aria-label="Character preview"></canvas></div>
-            <div class="skin-selector">
-              <button id="prevSkinBtn" class="btn-pixel" aria-label="Previous character">&lt;</button>
-              <span id="skinLabel" class="skin-label">BOY</span>
-              <button id="nextSkinBtn" class="btn-pixel" aria-label="Next character">&gt;</button>
+        <main id="menu-screen">
+          <div class="menu-content">
+            <div class="menu-heading">
+              <div class="eyebrow"><span class="eyebrow-line"></span> YOUR LITTLE CORNER</div>
+              <h1 class="menu-title">A room to <br /><span>hang out in.</span></h1>
+              <p>Pick a character, invite a friend, and stay awhile.</p>
             </div>
-            <input
-              type="text"
-              id="nameInput" aria-label="Your name"
-              class="input-pixel"
-              placeholder="YOUR NAME"
-              maxlength="8"
-              value="PLAYER"
-            />
+
+            <section class="avatar-box" aria-label="Choose your character">
+              <div class="section-heading"><span>01 / YOUR CHARACTER</span><span class="section-note">PICK YOUR LOOK</span></div>
+              <div class="avatar-card">
+                <div class="avatar-stage"><span class="preview-label" aria-hidden="true">YOUR AVATAR</span><canvas id="previewCanvas" width="192" height="192" aria-label="Character preview"></canvas><span class="preview-caption" aria-hidden="true">READY TO HANG OUT</span></div>
+                <div class="avatar-details">
+                  <span class="field-label">CHARACTER</span>
+                  <div class="skin-selector">
+                    <button id="prevSkinBtn" class="skin-arrow" aria-label="Previous character">&#8592;</button>
+                    <span id="skinLabel" class="skin-label" aria-live="polite">BOY</span>
+                    <button id="nextSkinBtn" class="skin-arrow" aria-label="Next character">&#8594;</button>
+                  </div>
+                  <label class="field-label" for="nameInput">YOUR NAME</label>
+                  <input type="text" id="nameInput" class="input-pixel" placeholder="YOUR NAME" maxlength="8" value="PLAYER" autocomplete="off" />
+                </div>
+              </div>
+            </section>
+
+            <section class="room-options" aria-label="Create or join a room">
+              <div class="section-heading"><span>02 / FIND YOUR ROOM</span><span class="section-note">MAKE YOURSELF AT HOME</span></div>
+              <div class="room-card">
+                <div class="create-label">CREATE A ROOM</div>
+                <div class="btn-row create-row">
+                  <button id="create1v1Btn" class="btn-pixel primary"><span>1-ON-1 <b aria-hidden="true">↗</b></span><small>JUST THE TWO OF YOU</small></button>
+                  <button id="createGroupBtn" class="btn-pixel secondary"><span>GROUP ROOM <b aria-hidden="true">↗</b></span><small>BRING THE WHOLE CREW</small></button>
+                </div>
+                <div class="divider"><span>OR JOIN A FRIEND</span></div>
+                <div class="btn-row join-row">
+                  <input type="text" id="joinCodeInput" class="input-pixel" placeholder="ROOM CODE" maxlength="6" aria-label="Room code" autocomplete="off" />
+                  <button id="joinBtn" class="btn-pixel join-button">JOIN <span aria-hidden="true">→</span></button>
+                </div>
+                <div class="status-msg" id="menuStatus" role="status" aria-live="polite"></div>
+              </div>
+            </section>
+            <div class="menu-footnote"><span>✦</span> A LITTLE SPACE TO CONNECT <span>✦</span></div>
           </div>
+        </main>
 
-          <div class="section-label room-label">CREATE A ROOM</div>
-          <div class="btn-row">
-            <button id="create1v1Btn" class="btn-pixel primary">
-              1-ON-1
-            </button>
-            <button id="createGroupBtn" class="btn-pixel active">
-              GROUP ROOM
-            </button>
+        <section id="loading-screen" class="loading-screen" aria-live="polite" aria-atomic="true" hidden>
+          <div class="loading-content">
+            <div class="loading-art" aria-hidden="true">
+              <span class="loading-sparkle sparkle-one">✦</span>
+              <canvas id="loadingCanvas" width="128" height="128"></canvas>
+              <span class="loading-sparkle sparkle-two">✦</span>
+            </div>
+            <div class="loading-eyebrow">JUST A MOMENT</div>
+            <h2 id="loadingTitle">PREPARING YOUR ROOM</h2>
+            <p id="loadingDetail">Finding a cozy spot for you</p>
+            <div class="loading-dots" aria-hidden="true"><span></span><span></span><span></span></div>
           </div>
+        </section>
 
-          <div class="divider">OR JOIN WITH A CODE</div>
-
-          <div class="btn-row">
-            <input
-              type="text"
-              id="joinCodeInput"
-              class="input-pixel"
-              placeholder="CODE (e.g. AB12)"
-              maxlength="6"
-              style="flex: 1.4"
-            />
-            <button id="joinBtn" class="btn-pixel blue" style="flex: 1">
-              JOIN
-            </button>
-          </div>
-
-          <div class="status-msg" id="menuStatus"></div>
-        </div>
-
-        <!-- 2. LOBBY ROOM -->
         <div id="room-screen">
-          <div class="room-toolbar"><div class="world-heading"><span class="room-eyebrow">WORLD</span><strong id="environmentName">MEADOW</strong></div><label id="environment-control" for="environmentSelect">WORLD <select id="environmentSelect" aria-label="Change lobby environment"><option value="meadow">MEADOW</option><option value="garden">GARDEN</option><option value="snow">SNOW DAY</option></select></label><span id="environment-guest">HOST CHOOSES THE WORLD</span></div>
-          <div id="canvas-wrap">
-            <div class="canvas-hint">TAP TO MOVE</div>
-            <canvas id="lobbyCanvas"></canvas>
+          <div class="room-toolbar"><div><span class="room-eyebrow">YOU'RE IN THE</span><strong>LOFI ROOM</strong></div><span class="room-note">TAP THE CODE TO INVITE</span></div>
+          <div id="scene-stage">
+            <div id="canvas-wrap">
+              <label id="backgroundControl" class="background-control" for="backgroundSelect">
+                <span>BACKGROUND</span>
+                <select id="backgroundSelect" aria-label="Room background" title="The host chooses the background">
+                  <option value="night">MOONLIT ROOM</option>
+                  <option value="sunset">SUNSET ROOM</option>
+                </select>
+              </label>
+              <canvas id="lobbyCanvas" aria-label="Room. Tap to move your character."></canvas>
+            </div>
           </div>
-
-          <!-- EMOTE TRAY POPUP -->
-          <div id="emote-tray">
-            <button class="btn-pixel emote-btn" data-emote="sit"><img src="assets/emotes/sit.png" alt="" />SIT</button>
-            <button class="btn-pixel emote-btn" data-emote="wave"><img src="assets/emotes/wave.png" alt="" />WAVE</button>
-            <button class="btn-pixel emote-btn" data-emote="love"><img src="assets/emotes/love.png" alt="" />LOVE</button>
-            <button class="btn-pixel emote-btn" data-emote="mad"><img src="assets/emotes/mad.png" alt="" />MAD</button>
-            <button class="btn-pixel emote-btn" data-emote="dance"><img src="assets/emotes/dance.png" alt="" />DANCE</button>
-            <button class="btn-pixel emote-btn" data-emote="sleep"><img src="assets/emotes/sleep.png" alt="" />ZZZ</button>
-          </div>
-
-          <footer>
-            <button
-              id="emoteToggleBtn"
-              class="btn-pixel primary"
-              title="Emotes" aria-label="Open emotes"
-            >
-              ☺
-            </button>
-            <input
-              type="text"
-              id="chat-input" aria-label="Chat message"
-              placeholder="Say something..."
-              maxlength="45"
-              autocomplete="off"
-            />
-            <button id="send-btn" class="btn-pixel">SEND</button>
+          <footer class="chat-bar">
+            <div class="emote-picker">
+              <button id="emoteToggle" type="button" class="btn-pixel emote-toggle" aria-label="Choose an emote" aria-expanded="false" aria-controls="emoteTray" title="Emotes"><img src="assets/emotes/happy.png" alt="" /></button>
+              <div id="emoteTray" class="emote-tray" role="group" aria-label="Emotes" hidden>
+                <button id="emote-heart" type="button" class="emote-choice" aria-label="Heart" title="Heart"><img src="assets/emotes/heart.png" alt="" /></button>
+                <button id="emote-happy" type="button" class="emote-choice" aria-label="Happy" title="Happy"><img src="assets/emotes/happy.png" alt="" /></button>
+                <button id="emote-sad" type="button" class="emote-choice" aria-label="Sad" title="Sad"><img src="assets/emotes/sad.png" alt="" /></button>
+                <button id="emote-angry" type="button" class="emote-choice" aria-label="Angry" title="Angry"><img src="assets/emotes/angry.png" alt="" /></button>
+              </div>
+            </div>
+            <input type="text" id="chat-input" aria-label="Chat message" placeholder="Say something nice..." maxlength="45" autocomplete="off" />
+            <button id="send-btn" class="btn-pixel">SEND <span aria-hidden="true">→</span></button>
           </footer>
         </div>
       </div>
     </div>
-
     <div id="audio-container"></div>
     <video id="fallbackPipVideo" autoplay muted playsinline></video>
   </body>
