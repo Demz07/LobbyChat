@@ -417,3 +417,21 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
   #nextSkinBtn { grid-area: next; }
   .skin-arrow { width: 100%; min-height: 23px; font-size: 15px; line-height: 1; }
 }
+
+/* A compact shuffle action that remains usable in the small landscape picker. */
+.character-label-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.random-skin-btn { min-height: 28px; padding: 3px 7px; border: 1px solid #6e7c75; background: #30464a; color: #efd3b8; font: inherit; font-size: 8px; cursor: pointer; white-space: nowrap; }
+.random-skin-btn:hover { border-color: #d0ab9e; background: #365056; }
+.random-skin-btn:active { transform: translate(1px, 1px); }
+.random-skin-btn:focus-visible { outline: 2px solid #f0d6aa; outline-offset: 2px; }
+@container lobby (max-width: 700px) { .random-skin-btn { min-height: 24px; padding: 2px 5px; font-size: 7px; } }
+
+@container lobby (max-width: 450px) {
+  .avatar-details { gap: 2px; padding: 3px; }
+  .avatar-details label { margin-top: 0; }
+  .random-skin-btn { min-height: 24px; padding: 1px 3px; font-size: 7px; }
+  .random-sparkle { display: none; }
+  .skin-selector { min-height: 35px; }
+  .skin-arrow { min-height: 17px; }
+  .avatar-details .input-pixel { min-height: 26px; }
+}
