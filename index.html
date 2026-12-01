@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=music1" />
+    <link rel="stylesheet" href="style.css?v=audio2" />
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <script src="app.js?v=starleft1" defer></script>
-    <script src="music.js?v=music1" defer></script>
+    <script src="app.js?v=audio2" defer></script>
+    <script src="music.js?v=audio2" defer></script>
   </head>
   <body>
     <section id="orientationPrompt" class="orientation-prompt" role="dialog" aria-modal="true" aria-labelledby="orientationTitle" aria-describedby="orientationHelp" tabindex="-1" hidden>
@@ -147,7 +147,8 @@
         <div class="music-video-column">
           <div id="musicPlayer" class="music-video"></div>
           <button id="musicListen" type="button" class="btn-pixel music-listen">▶ LISTEN ON THIS DEVICE</button>
-          <p id="musicStatus" class="music-status" role="status" aria-live="polite">Open the player to listen. Everyone can add songs.</p>
+          <p id="musicStatus" class="music-status" role="status" aria-live="polite">Each person should tap LISTEN here to hear YouTube directly.</p>
+          <p class="music-audio-tip">For clear music, use headphones or turn MIC OFF to avoid speaker echo and phone call audio mode.</p>
         </div>
         <div id="musicControls" class="music-controls">
           <form id="musicAddForm" class="music-add-form"><label for="musicLink">ADD A YOUTUBE VIDEO OR PLAYLIST</label><div><input id="musicLink" type="url" placeholder="Paste YouTube link" autocomplete="off" required /><button type="submit" class="btn-pixel primary">ADD</button></div></form>
@@ -157,7 +158,7 @@
           <label class="music-volume">THIS DEVICE VOLUME <input id="musicVolume" type="range" min="0" max="100" value="70" aria-label="Volume on this device" /></label>
           <div class="music-queue-heading"><span>ROOM QUEUE <span id="musicCount">0</span></span><button id="musicClear" type="button" class="btn-pixel">CLEAR</button></div>
           <ol id="musicQueue" class="music-queue" aria-label="Music queue"></ol>
-          <p class="music-help">Room controls sync for everyone. Volume is local. YouTube controls affect only your device.</p>
+          <p class="music-help">Each device plays directly from YouTube. Volume is local; room controls sync for everyone. Minimize keeps the video visible while listening; close stops local audio.</p>
         </div>
       </div>
     </section>

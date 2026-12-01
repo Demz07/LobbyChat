@@ -447,7 +447,7 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
 .music-video-column { min-width: 200px; }
 .music-video, .music-video iframe, iframe.music-video { display: block; width: 200px; height: 200px; min-width: 200px; min-height: 200px; border: 0; background: #101e25; }
 .music-listen { width: 100%; min-height: 32px; margin-top: 6px; padding: 5px; color: #f0d6aa; font-size: 8px; }
-.music-status, .music-help { margin: 6px 0 0; color: #b9b8ac; font: 11px/1.35 monospace; overflow-wrap: anywhere; }
+.music-status, .music-help, .music-audio-tip { margin: 6px 0 0; color: #b9b8ac; font: 11px/1.35 monospace; overflow-wrap: anywhere; }
 .music-controls { min-width: 0; }
 .music-add-form label, .music-volume { display: block; color: #c7b7ab; font-size: 8px; }
 .music-add-form > div { display: flex; gap: 5px; margin-top: 6px; }
@@ -478,3 +478,7 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
   .music-head { position: sticky; top: 0; z-index: 1; }
 }
 @media (max-width: 900px), (pointer: coarse) { .music-add-form input { font-size: 16px; } }
+
+/* Draw attention to music that needs a local listening gesture. */
+#musicToggle.music-needs-listen { color: #f6dfb5; border-color: #c79970; }
+.music-panel.compact .music-audio-tip, .music-panel.compact .music-listen.is-listening { display: none; }

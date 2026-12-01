@@ -610,7 +610,8 @@ let guestConn = null;
 
 let localStream = null;
 let silentStream = null;
-let isMuted = false;
+let micBusy = false;
+let micGeneration = 0;
 const activeMediaCalls = {};
 const audioEls = {};
 // Audio is analysed locally; no raw audio or speaking-state messages are sent.
@@ -1031,48 +1032,74 @@ function unlockMobileAudio() {
   });
 }
 
-micBtn.onclick = async () => {
-  unlockMobileAudio();
+// Some phones route audio like a call while the microphone is open. Declare
+// the intended session where supported, without relying on the experimental API.
+function updateRoomAudioSession() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = localStream ? "play-and-record" : (window.LofiMusic?.isListening?.() ? "playback" : "auto");
+  } catch (_) { /* Browser controls audio routing. */ }
+}
 
-  if (!localStream) {
-    try {
-      localStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+function audioSender(call) {
+  if (!call?.peerConnection) return null;
+  return call.peerConnection.getSenders().find(sender => sender.track?.kind === "audio") ||
+    call.peerConnection.getTransceivers?.().find(t => t.receiver?.track?.kind === "audio")?.sender || null;
+}
+
+micBtn.onclick = async () => {
+  if (micBusy) return;
+  micBusy = true;
+  micBtn.disabled = true;
+  unlockMobileAudio();
+  const generation = micGeneration;
+  try {
+    if (localStream) {
+      const oldStream = localStream;
+      localStream = null;
+      removeVoiceMonitor(myId);
+      // Actually release the capture device rather than only disabling its
+      // track: otherwise some phones stay in low-quality call audio mode.
+      oldStream.getTracks().forEach(track => track.stop());
+      micBtn.textContent = "MIC OFF";
+      micBtn.setAttribute("aria-label", "Turn microphone on");
+      micBtn.classList.remove("active");
+      micBtn.classList.add("muted");
+      updateRoomAudioSession();
+      const silentTrack = getSilentAudioStream()?.getAudioTracks()[0] || null;
+      await Promise.all(Object.values(activeMediaCalls).map(call => {
+        const sender = audioSender(call);
+        return sender ? sender.replaceTrack(silentTrack).catch(() => {}) : Promise.resolve();
+      }));
+    } else {
+      try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (_) {}
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false,
       });
-
-      monitorVoice(myId, localStream);
+      // Permission may resolve after the user leaves the room.
+      if (generation !== micGeneration) { stream.getTracks().forEach(track => track.stop()); return; }
+      localStream = stream;
+      monitorVoice(myId, stream);
       micBtn.textContent = "MIC ON";
-      micBtn.setAttribute("aria-label", "Mute microphone");
+      micBtn.setAttribute("aria-label", "Turn microphone off");
+      micBtn.classList.remove("muted");
       micBtn.classList.add("active");
-
-      const realTrack = localStream.getAudioTracks()[0];
-      Object.keys(remotePlayers).forEach((pid) => {
-        const existingCall = activeMediaCalls[pid];
-        if (existingCall && existingCall.peerConnection) {
-          const sender = existingCall.peerConnection
-            .getSenders()
-            .find((s) => s.track && s.track.kind === "audio");
-          if (sender) {
-            sender.replaceTrack(realTrack).catch(() => callPeer(pid));
-            return;
-          }
+      updateRoomAudioSession();
+      const realTrack = stream.getAudioTracks()[0];
+      await Promise.all(Object.keys(remotePlayers).map(async pid => {
+        const sender = audioSender(activeMediaCalls[pid]);
+        if (sender) {
+          try { await sender.replaceTrack(realTrack); return; } catch (_) {}
         }
-        callPeer(pid);
-      });
-    } catch (err) {
-      alert("Mic permission denied or unavailable: " + err.message);
+        if (localStream === stream) callPeer(pid);
+      }));
     }
-  } else {
-    isMuted = !isMuted;
-    localStream.getAudioTracks()[0].enabled = !isMuted;
-    micBtn.classList.toggle("muted", isMuted);
-    micBtn.textContent = isMuted ? "MIC OFF" : "MIC ON";
-    micBtn.setAttribute("aria-label", isMuted ? "Turn microphone on" : "Mute microphone");
+  } catch (err) {
+    updateRoomAudioSession();
+    if (generation === micGeneration) alert("Mic permission denied or unavailable: " + err.message);
+  } finally {
+    micBusy = false;
+    micBtn.disabled = false;
   }
 };
 
@@ -1119,6 +1146,7 @@ function removePeerMedia(peerId) {
 }
 
 function leaveRoom() {
+  micGeneration++;
   window.LofiMusic?.reset();
   Object.keys(voiceMonitors).forEach(removeVoiceMonitor);
   if (voiceAudioContext) { voiceAudioContext.close().catch(() => {}); voiceAudioContext = null; }
