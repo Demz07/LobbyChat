@@ -30,6 +30,112 @@
   let queueSignature = '';
   let drag = null;
   let panelPosition = null;
+  let searchGeneration = 0;
+  let metadataGeneration = 0;
+  const titleCache = new Map();
+  const titlePending = new Set();
+  const titleFailed = new Set();
+  const apiKey = () => typeof window.LOFI_YOUTUBE_API_KEY === 'string' ? window.LOFI_YOUTUBE_API_KEY.trim() : '';
+  const cleanTitle = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 160) : '';
+  function decodeTitle(value) {
+    // Data API titles may contain HTML entities; the detached textarea never executes HTML.
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = typeof value === 'string' ? value : '';
+    return cleanTitle(decoder.value);
+  }
+  async function dataAPI(endpoint, params) {
+    const key = apiKey();
+    if (!key) throw new Error('Search is not configured. Ask the app owner to set a YouTube Data API key.');
+    const url = new URL(`https://www.googleapis.com/youtube/v3/${endpoint}`);
+    Object.entries({...params, key}).forEach(([name, value]) => url.searchParams.set(name, value));
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const response = await fetch(url.toString(), {signal: controller.signal});
+      if (!response.ok) throw new Error('YouTube API rejected the request. Check the API key, restrictions and quota.');
+      return await response.json();
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('YouTube took too long to respond. Try again.');
+      if (error.message?.startsWith('YouTube API rejected')) throw error;
+      throw new Error('Could not reach YouTube. Check the connection and try again.');
+    } finally { clearTimeout(timeout); }
+  }
+  function cacheTitle(id, title) {
+    const value = cleanTitle(title);
+    if (VIDEO_ID.test(id) && value) { titleCache.set(id, value); titleFailed.delete(id); return true; }
+    return false;
+  }
+  function titleFor(item) {
+    return titleCache.get(item.id) || item.title || (item.key === state.current && currentTitle) || 'Title unavailable';
+  }
+  function lookupQueueTitles(retry = false) {
+    if (!apiKey()) return;
+    if (retry) titleFailed.clear();
+    const ids = [...new Set(state.queue.map(item => item.id))].filter(id => !titleCache.has(id) && !titlePending.has(id) && !titleFailed.has(id));
+    if (!ids.length) {
+      if (retry) $('musicTitleStatus').textContent = titlePending.size ? 'Queue titles are still loading…' : 'All available queue titles are already loaded.';
+      return;
+    }
+    const generation = metadataGeneration;
+    let remaining = Math.ceil(ids.length / 50), failed = false, missing = false;
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      const batch = ids.slice(offset, offset + 50);
+      batch.forEach(id => titlePending.add(id));
+      dataAPI('videos', {part: 'snippet', id: batch.join(','), maxResults: '50'}).then(data => {
+        if (generation !== metadataGeneration) return;
+        const found = new Set();
+        for (const item of Array.isArray(data.items) ? data.items : []) {
+          if (item && batch.includes(item.id) && cacheTitle(item.id, decodeTitle(item.snippet?.title))) found.add(item.id);
+        }
+        const absent = batch.filter(id => !found.has(id));
+        absent.forEach(id => titleFailed.add(id));
+        if (absent.length) missing = true;
+        render();
+      }).catch(() => {
+        if (generation !== metadataGeneration) return;
+        failed = true; batch.forEach(id => titleFailed.add(id));
+        $('musicTitleStatus').textContent = 'Could not load some titles. Check the connection or API settings and retry TITLES.';
+      }).finally(() => {
+        if (generation !== metadataGeneration) return;
+        batch.forEach(id => titlePending.delete(id));
+        if (--remaining === 0 && retry && !failed) $('musicTitleStatus').textContent = missing ? 'Some videos are unavailable or have no title.' : 'Queue titles updated.';
+      });
+    }
+  }
+  function showSearchResults(items) {
+    const list = $('musicSearchResults'); list.replaceChildren();
+    items.forEach(item => {
+      const li = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = item.channel ? `${item.title} — ${item.channel}` : item.title;
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'btn-pixel'; button.textContent = '+ ADD';
+      button.setAttribute('aria-label', `Add ${item.title} to the queue`);
+      button.onclick = () => {
+        if (state.queue.length >= MAX_QUEUE) { text('The room queue is full (200 songs).'); return; }
+        if (request({kind: 'add', ids: [item.id], titles: [item.title]})) text(isHost ? 'Song added to the room queue.' : 'Song requested; waiting for the host.');
+      };
+      li.append(label, button); list.appendChild(li);
+    });
+  }
+  async function searchYouTube(query) {
+    const generation = ++searchGeneration;
+    const message = $('musicSearchStatus');
+    $('musicSearchResults').replaceChildren();
+    if (!inRoom()) { message.textContent = 'Join a room first.'; return; }
+    if (!query) { message.textContent = 'Enter a song or artist.'; return; }
+    message.textContent = 'Searching YouTube…';
+    try {
+      const data = await dataAPI('search', {part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '10', q: query});
+      if (generation !== searchGeneration || !inRoom()) return;
+      const items = (Array.isArray(data.items) ? data.items : []).map(item => ({
+        id: item?.id?.videoId, title: decodeTitle(item?.snippet?.title), channel: decodeTitle(item?.snippet?.channelTitle),
+      })).filter(item => VIDEO_ID.test(item.id || '') && item.title).slice(0, 10);
+      showSearchResults(items);
+      message.textContent = items.length ? `${items.length} results — choose ADD to put a song in the room queue.` : 'No results. Try another search.';
+    } catch (error) {
+      if (generation === searchGeneration) message.textContent = error.message || 'Could not search YouTube. Try again.';
+    }
+  }
 
   // Keep the header and a 200px YouTube player reachable while allowing the
   // rest of the panel to scroll if it is dragged towards the bottom edge.
@@ -105,7 +211,7 @@
   }
   function snapshot() {
     // Never send playback choices or position to other devices.
-    return {queue: state.queue.map(({key, id}) => ({key, id})), revision: state.revision};
+    return {queue: state.queue.map(({key, id, title}) => title ? {key, id, title} : {key, id}), revision: state.revision};
   }
   function track() { return state.queue.find(item => item.key === state.current) || null; }
   function asTime(seconds) {
@@ -178,7 +284,11 @@
     const previous = state.queue;
     const oldKeys = new Set(previous.map(item => item.key));
     const oldIndex = previous.findIndex(item => item.key === state.current);
-    state.queue = queue.map(({key, id}) => ({key, id}));
+    state.queue = queue.map(({key, id, title}) => {
+      const cleaned = cleanTitle(title);
+      return cleaned ? {key, id, title: cleaned} : {key, id};
+    });
+    state.queue.forEach(item => { if (item.title) cacheTitle(item.id, item.title); });
     state.revision = revision;
     const keys = new Set(state.queue.map(item => item.key));
     shuffleBag = shuffleBag.filter(key => keys.has(key));
@@ -194,7 +304,7 @@
       const added = state.queue.filter(item => !oldKeys.has(item.key) && item.key !== state.current).map(item => item.key);
       shuffleBag = shuffleKeys([...shuffleBag, ...added]);
     }
-    render(); syncPlayer();
+    render(); syncPlayer(); lookupQueueTitles();
   }
   function handleRequest(action) {
     if (!isHost || !inRoom() || !action || typeof action !== 'object') return false;
@@ -202,7 +312,11 @@
     switch (action.kind) {
       case 'add':
         if (!Array.isArray(action.ids) || !action.ids.length || action.ids.length > MAX_IMPORT || !action.ids.every(id => typeof id === 'string' && VIDEO_ID.test(id)) || queue.length + action.ids.length > MAX_QUEUE) return false;
-        queue.push(...action.ids.map(id => ({key: `track-${++serial}`, id})));
+        if (action.titles !== undefined && (!Array.isArray(action.titles) || action.titles.length !== action.ids.length || !action.titles.every(title => typeof title === 'string' && title.length <= 160))) return false;
+        queue.push(...action.ids.map((id, i) => {
+          const title = cleanTitle(action.titles?.[i]);
+          return title ? {key: `track-${++serial}`, id, title} : {key: `track-${++serial}`, id};
+        }));
         break;
       case 'remove': {
         const i = queue.findIndex(item => item.key === action.key);
@@ -228,6 +342,7 @@
     const keys = new Set();
     for (const item of data.queue) {
       if (!item || typeof item.key !== 'string' || !/^track-\d{1,12}$/.test(item.key) || keys.has(item.key) || typeof item.id !== 'string' || !VIDEO_ID.test(item.id)) return false;
+      if (item.title !== undefined && (typeof item.title !== 'string' || item.title.length > 160)) return false;
       keys.add(item.key);
     }
     replaceQueue(data.queue, data.revision);
@@ -295,6 +410,10 @@
     listening = false; micActive = false; resumeAfterMic = false; updateAudioSession();
     if (player) { try { player.stopVideo(); } catch (_) {} }
     loadedKey = null; currentTitle = ''; serial = 0; shuffleBag = []; shuffleHistory = []; state = freshState();
+    searchGeneration++; metadataGeneration++; titleCache.clear(); titlePending.clear(); titleFailed.clear();
+    $('musicSearchResults').replaceChildren(); $('musicSearch').value = '';
+    $('musicSearchStatus').textContent = apiKey() ? '' : 'Search needs a YouTube API key configured by the app owner.';
+    $('musicTitleStatus').textContent = '';
     panel.hidden = true; panel.classList.remove('compact', 'dragging'); drag = null; panelPosition = null;
     panel.style.left = ''; panel.style.top = ''; panel.style.right = ''; panel.style.bottom = ''; panel.style.maxHeight = '';
     toggle.setAttribute('aria-expanded', 'false');
@@ -308,7 +427,7 @@
     toggle.setAttribute('aria-label', needsListening ? 'Open music to listen on this device' : 'Open room music player');
     if (needsListening) toggle.classList.add('music-needs-listen');
     else toggle.classList.remove('music-needs-listen');
-    $('musicNow').textContent = current ? `NOW: ${currentTitle || `YouTube ${current.id}`}` : 'Nothing in the queue yet';
+    $('musicNow').textContent = current ? `NOW: ${currentTitle || titleFor(current)}` : 'Nothing in the queue yet';
     $('musicCount').textContent = String(state.queue.length);
     $('musicPlay').textContent = micActive ? 'MIC ON · PAUSED' : state.playing ? '❚❚ PAUSE' : '▶ PLAY';
     if (micActive) panel.classList.add('mic-paused'); else panel.classList.remove('mic-paused');
@@ -324,15 +443,15 @@
     $('musicListen').textContent = listening && state.playing ? '♪ LISTENING ON THIS DEVICE' : '▶ LISTEN ON THIS DEVICE';
     if (listening && (state.playing || micActive)) $('musicListen').classList.add('is-listening');
     else $('musicListen').classList.remove('is-listening');
-    const signature = JSON.stringify([state.queue, state.current, currentTitle]);
+    const signature = JSON.stringify([state.queue, state.current, currentTitle, state.queue.map(titleFor)]);
     if (signature === queueSignature) return;
     queueSignature = signature;
     queueEl.replaceChildren();
     state.queue.forEach((item, i) => {
       const li = document.createElement('li');
       const pick = document.createElement('button'); pick.type = 'button'; pick.className = `btn-pixel${item.key === state.current ? ' current' : ''}`;
-      pick.textContent = `${i + 1}. ${item.key === state.current && currentTitle ? currentTitle : `YouTube ${item.id}`}`;
-      pick.setAttribute('aria-label', `Select queue item ${i + 1}, YouTube ${item.id}`);
+      pick.textContent = `${i + 1}. ${titleFor(item)}`;
+      pick.setAttribute('aria-label', `Select queue item ${i + 1}, ${titleFor(item)}`);
       pick.onclick = () => localAction({kind: 'select', key: item.key});
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn-pixel'; remove.textContent = '×';
       remove.setAttribute('aria-label', `Remove queue item ${i + 1}`); remove.onclick = () => request({kind: 'remove', key: item.key});
@@ -381,7 +500,7 @@
     const data = player.getVideoData();
     if (!data || data.video_id !== item.id) return;
     let changed = false;
-    if (typeof data.title === 'string' && data.title !== currentTitle) { currentTitle = data.title.slice(0, 160); changed = true; }
+    if (typeof data.title === 'string' && data.title !== currentTitle) { currentTitle = cleanTitle(data.title); cacheTitle(item.id, currentTitle); changed = true; }
     const duration = Number(player.getDuration());
     if (Number.isFinite(duration) && duration > 0 && duration <= MAX_DURATION && Math.abs(duration - state.duration) >= 1) {
       state.duration = duration; changed = true;
@@ -487,6 +606,14 @@
     if (!player) ensurePlayer().then(() => { if (!panel.hidden) syncPlayer(); }).catch(() => { listening = false; state.playing = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
     text('Playing on this device. If audio does not start, press play in the YouTube player.');
   };
+  $('musicSearchForm').onsubmit = event => {
+    event.preventDefault();
+    searchYouTube($('musicSearch').value.trim().slice(0, 120));
+  };
+  $('musicRefreshTitles').onclick = () => {
+    if (!apiKey()) { $('musicTitleStatus').textContent = 'Title lookup needs a YouTube API key configured by the app owner.'; return; }
+    $('musicTitleStatus').textContent = 'Retrying queue titles…'; lookupQueueTitles(true);
+  };
   $('musicAddForm').onsubmit = event => {
     event.preventDefault();
     if (!inRoom()) { text('Join a room first.'); return; }
@@ -507,6 +634,7 @@
   $('musicSeek').onchange = () => localAction({kind: 'seek', position: Number($('musicSeek').value)});
   $('musicVolume').oninput = () => { if (player) { try { player.setVolume(Number($('musicVolume').value)); } catch (_) {} } };
   $('musicClear').onclick = () => request({kind: 'clear'});
+  if (!apiKey()) $('musicSearchStatus').textContent = 'Search needs a YouTube API key configured by the app owner.';
   window.LofiMusic = {reset, snapshot, receive, handleRequest, parseLink, onResult, setMicActive, isListening: () => listening};
   render();
   setInterval(() => {
