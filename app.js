@@ -145,6 +145,7 @@ const GIRL_WALK_FRAME_MS = 110;
 const MINTWAVE_WALK_FRAME_MS = 110;
 const STARWAVE_WALK_FRAME_MS = 110;
 const NARUTO_WALK_FRAME_MS = 110;
+const HINATA_WALK_FRAME_MS = 110;
 const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/boy/idle-${index}.png`;
@@ -203,10 +204,15 @@ const narutoWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/naruto/walk-left-${index}.png`;
   return image;
 });
-// Hinata uses her front-facing idle while walking frames are unavailable.
+// Hinata uses the front-facing idle until her left-facing walk is available.
 const hinataIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/hinata/idle-${index}.png`;
+  return image;
+});
+const hinataWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/hinata/walk-right-${index}.png`;
   return image;
 });
 const characterImages = {
@@ -278,14 +284,21 @@ function drawPixelSprite(ctx, skin, options = {}) {
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
   } else if (skin === "hinata") {
-    const index = Math.floor(Math.max(0, time) / HINATA_IDLE_FRAME_MS) % hinataIdleFrames.length;
-    const frame = hinataIdleFrames[index];
-    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+    const idleIndex = Math.floor(Math.max(0, time) / HINATA_IDLE_FRAME_MS) % hinataIdleFrames.length;
+    const idle = hinataIdleFrames[idleIndex];
+    if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
+    // Do not mirror the outfit: use idle while walking left until those
+    // separately supplied frames arrive. Idle is also the loading fallback.
+    if (moving && facing > 0) {
+      const index = Math.floor(Math.max(0, time) / HINATA_WALK_FRAME_MS) % hinataWalkRightFrames.length;
+      const frame = hinataWalkRightFrames[index];
+      if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+    }
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
-  // Other characters mirror their east-facing walks. Naruto uses the supplied
-  // left- and right-facing frames as-is and never mirrors his outfit.
+  // Other characters mirror their east-facing walks. Naruto and Hinata use
+  // supplied directional frames as-is without mirroring their outfits.
   const forwardStill = skin === "naruto" || skin === "hinata" || (skin === "starwave" && image === characterImages.starwave);
   ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
@@ -314,9 +327,9 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const pixelScale = height / 253;
       ctx.drawImage(image, 64, 0, 126, 253, -64 * pixelScale, 4 * scale - height, 126 * pixelScale, height);
     } else if (skin === "hinata" && image !== characterImages.hinata) {
-      // One crop across all idle frames keeps her centered and on the floor.
+      // One crop across idle and right walk keeps her centered and on the floor.
       const pixelScale = height / 248;
-      ctx.drawImage(image, 59, 5, 137, 248, -69 * pixelScale, 4 * scale - height, 137 * pixelScale, height);
+      ctx.drawImage(image, 51, 5, 145, 248, -77 * pixelScale, 4 * scale - height, 145 * pixelScale, height);
     } else {
       // The supplied stills are kept as loading fallbacks.
       const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS[skin].crop;
