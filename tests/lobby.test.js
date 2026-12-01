@@ -1013,3 +1013,64 @@ test('Starwave uses all nine supplied walking frames and mirrors west', () => {
   assert.deepEqual(Array.from(scales[11]), [1, 1]);
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
 });
+
+test('picker carousel changes selection immediately and slides both portraits before settling', () => {
+  const {run, element, sandbox} = loadApp();
+  const draws = [], moves = [], scales = []; sandbox.draws = draws; sandbox.moves = moves; sandbox.scales = scales;
+  element('previewCanvas').width = 192; element('previewCanvas').height = 192;
+  run(`boyPreviewImage.complete = girlPreviewImage.complete = true;
+    boyPreviewImage.naturalWidth = girlPreviewImage.naturalWidth = 1000;
+    boyPreviewImage.naturalHeight = girlPreviewImage.naturalHeight = 1000;
+    pCtx.drawImage = (...args) => draws.push(args[0].src);
+    pCtx.translate = (...args) => moves.push(args);
+    pCtx.scale = (...args) => scales.push(args);
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';`);
+  element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'girl');
+  assert.equal(element('skinLabel').textContent, 'ROSEWAVE');
+  assert.equal(element('previewCanvas')['aria-label'], 'Rosewave avatar preview');
+  run('renderLoop(100); renderLoop(230);');
+  assert.deepEqual(draws, ['assets/boy-preview.png', 'assets/girl-preview.png', 'assets/boy-preview.png', 'assets/girl-preview.png']);
+  assert.ok(moves.some(([x, y]) => x > 48 && y > 86));
+  assert.ok(scales.some(([x, y]) => x < 1 && y < 1));
+  run('renderLoop(360)');
+  assert.equal(run('pickerTransition'), null);
+  draws.length = 0;
+  run('renderLoop(400)');
+  assert.deepEqual(draws, ['assets/girl-preview.png']);
+  element('prevSkinBtn').onclick();
+  assert.equal(run('pickerTransition.direction'), -1);
+  element('nextSkinBtn').onclick(); // Rapid input updates the real selection, without locking controls.
+  assert.equal(run('selectedSkin'), 'girl');
+  assert.equal(run('pickerTransition.previous'), 'boy');
+});
+
+test('random character selects each alternative and never the current character', () => {
+  const {run, element, sandbox} = loadApp();
+  sandbox.Math = Object.create(Math);
+  for (const [random, expected] of [[0, 'girl'], [0.34, 'mintwave'], [0.99, 'starwave']]) {
+    run('skinIndex = 0; updatePreviewLabel();');
+    sandbox.Math.random = () => random;
+    element('randomSkinBtn').onclick();
+    assert.equal(run('selectedSkin'), expected);
+    assert.equal(element('previewCanvas')['aria-label'], `${run('AVATARS[skinIndex].name')} avatar preview`);
+  }
+  sandbox.Math.random = () => 0.99;
+  element('randomSkinBtn').onclick();
+  assert.notEqual(run('selectedSkin'), 'starwave');
+});
+
+test('picker respects reduced motion, including preference changes mid-transition', () => {
+  let reduce = false;
+  const {run, element} = loadApp({document: {body: {classList: {toggle() {}}}}, window: {matchMedia: query => ({matches: query.includes('reduced-motion') && reduce})}});
+  reduce = true;
+  element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'girl');
+  assert.equal(run('pickerTransition'), null);
+  reduce = false;
+  element('randomSkinBtn').onclick();
+  assert.notEqual(run('pickerTransition'), null);
+  reduce = true;
+  run("menuScreen.style.display = 'block'; roomScreen.style.display = 'none'; renderLoop(100)");
+  assert.equal(run('pickerTransition'), null);
+});

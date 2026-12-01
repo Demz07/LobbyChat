@@ -433,13 +433,29 @@ function updatePreviewLabel() {
 }
 updatePreviewLabel();
 
-document.getElementById("prevSkinBtn").onclick = () => {
-  skinIndex = (skinIndex - 1 + SKINS.length) % SKINS.length;
+// Changes are reflected immediately in room creation and accessible labels.
+// The canvas only animates the visual transition between the two portraits.
+const PICKER_TRANSITION_MS = 260;
+let pickerTransition = null;
+function selectSkin(index, direction = 1) {
+  if (index === skinIndex) return;
+  const previous = selectedSkin;
+  skinIndex = index;
   updatePreviewLabel();
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  pickerTransition = reducedMotion ? null : { previous, direction, start: null };
+}
+document.getElementById("prevSkinBtn").onclick = () => {
+  selectSkin((skinIndex - 1 + SKINS.length) % SKINS.length, -1);
 };
 document.getElementById("nextSkinBtn").onclick = () => {
-  skinIndex = (skinIndex + 1) % SKINS.length;
-  updatePreviewLabel();
+  selectSkin((skinIndex + 1) % SKINS.length, 1);
+};
+document.getElementById("randomSkinBtn").onclick = () => {
+  // Pick uniformly from the other characters so the button always changes it.
+  if (SKINS.length < 2) return;
+  const offset = 1 + Math.floor(Math.random() * (SKINS.length - 1));
+  selectSkin((skinIndex + offset) % SKINS.length, 1);
 };
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -1221,24 +1237,46 @@ function drawEnvironment(ctx, width, height) {
   ctx.restore();
 }
 
+function drawPickerPortrait(skin, time, offsetX = 0, offsetY = 0, size = 1, opacity = 1) {
+  pCtx.save();
+  pCtx.globalAlpha = opacity;
+  pCtx.translate(48 + offsetX, 86 + offsetY);
+  pCtx.scale(size, size);
+  pCtx.translate(-48, -86);
+  const portrait = PICKER_PORTRAITS[skin];
+  const image = portrait && portrait.image;
+  if (image && image.complete && image.naturalWidth && image.naturalHeight) {
+    // Crop transparent margins and give all portraits the same height.
+    const [x, y, cropWidth, cropHeight] = portrait.crop;
+    const width = 82 * cropWidth / cropHeight;
+    pCtx.drawImage(image, x, y, cropWidth, cropHeight,
+      (96 - width) / 2, 4, width, 82);
+  } else {
+    pCtx.translate(48, 68);
+    drawPixelSprite(pCtx, skin, { facing: 1, scale: 4.35, time });
+  }
+  pCtx.restore();
+}
+
 function renderLoop(time = 0) {
-  // Picker portraits use supplied images; Mintwave and Starwave use their still portraits.
+  // Portraits slide gently like a carousel, with a small pop on arrival.
   if (menuScreen.style.display !== "none") {
     pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
     pCtx.save();
     pCtx.scale(previewCanvas.width / 96, previewCanvas.height / 96);
     pCtx.imageSmoothingEnabled = false;
-    const portrait = PICKER_PORTRAITS[selectedSkin];
-    const image = portrait && portrait.image;
-    if (image && image.complete && image.naturalWidth && image.naturalHeight) {
-      // Crop transparent margins and give all portraits the same height.
-      const [x, y, cropWidth, cropHeight] = portrait.crop;
-      const width = 82 * cropWidth / cropHeight;
-      pCtx.drawImage(image, x, y, cropWidth, cropHeight,
-        (96 - width) / 2, 4, width, 82);
+    if (pickerTransition && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) pickerTransition = null;
+    if (pickerTransition) {
+      if (pickerTransition.start === null) pickerTransition.start = time;
+      const progress = Math.max(0, Math.min(1, (time - pickerTransition.start) / PICKER_TRANSITION_MS));
+      const ease = 1 - Math.pow(1 - progress, 3);
+      const direction = pickerTransition.direction;
+      drawPickerPortrait(pickerTransition.previous, time, -direction * 15 * ease, 0, 1 - 0.04 * ease, 1 - ease);
+      drawPickerPortrait(selectedSkin, time, direction * 15 * (1 - ease), 4 * (1 - ease),
+        0.94 + 0.06 * ease + 0.02 * Math.sin(Math.PI * progress), ease);
+      if (progress >= 1) pickerTransition = null;
     } else {
-      pCtx.translate(48, 68);
-      drawPixelSprite(pCtx, selectedSkin, { facing: 1, scale: 4.35, time });
+      drawPickerPortrait(selectedSkin, time);
     }
     pCtx.restore();
   }
