@@ -1281,3 +1281,43 @@ test('Naruto stays slightly taller in idle, both walks and portrait fallback', (
   }
   assert.ok(Math.abs(hinata[6] + hinata[8] - 40) < 1e-9);
 });
+
+test('Hinata uses all supplied idle frames in order, including while moving', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    'b4bd87c275bb67c4e8c602e9a125f2fc244fcf6bef41e015e89068ffb07e8173',
+    'bbd86216ed201ced03f758fa78b7527282eff2f47466283ea5033327c0cccc7f',
+    '1cddbc6f8abb4950125e15894bf816fc572511c43bacdd5d693708726caf3899',
+    '41ca1b83717f6face14b05998de278d2a3165bf215fc3621321237366beda50b',
+    '0d838724dee200cf137563a87d3eba22c0d2fbf0ce4a68dd6dd9101cc9ae8ebb',
+    '397935126ced19bfd1f0fc42bc18a4efb7913b642021bc319ef8d724fb2b34e7',
+    '31a89033bccc37bc599bee1b46d720e235e363a92a55d522a45caca37d901e23',
+    'f7875ab778183e43e8bb467492ba76bc693e7f9bb2b9a91e7196e0c70b3009d0',
+    '38bd296b85c7b4840dbd5b765e3fa26916d5f668cc2f16db726cea7f1a2dcba5',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/hinata/idle-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`hinataIdleFrames[${i}].src`), `assets/frames/hinata/idle-${i}.png`);
+  }
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
+  run(`hinataIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'hinata', {time:i * HINATA_IDLE_FRAME_MS, scale:10});
+    drawPixelSprite(recorder, 'hinata', {time:4 * HINATA_IDLE_FRAME_MS, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'hinata', {time:4 * HINATA_IDLE_FRAME_MS, moving:true, facing:1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/hinata/idle-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [59, 5, 137, 248]);
+    assert.deepEqual(Array.from(draws[i].slice(5)), Array.from(draws[0].slice(5)));
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
+    assert.equal(draws[i][8], 165);
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+  for (const i of [10, 11]) {
+    assert.equal(draws[i][0].src, 'assets/frames/hinata/idle-4.png');
+    assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[4].slice(1)));
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+});

@@ -139,6 +139,7 @@ const GIRL_IDLE_FRAME_MS = 150;
 const MINTWAVE_IDLE_FRAME_MS = 150;
 const STARWAVE_IDLE_FRAME_MS = 150;
 const NARUTO_IDLE_FRAME_MS = 150;
+const HINATA_IDLE_FRAME_MS = 150;
 const BOY_WALK_FRAME_MS = 110;
 const GIRL_WALK_FRAME_MS = 110;
 const MINTWAVE_WALK_FRAME_MS = 110;
@@ -200,6 +201,12 @@ const narutoWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
 const narutoWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/naruto/walk-left-${index}.png`;
+  return image;
+});
+// Hinata uses her front-facing idle while walking frames are unavailable.
+const hinataIdleFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/hinata/idle-${index}.png`;
   return image;
 });
 const characterImages = {
@@ -270,6 +277,10 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
+  } else if (skin === "hinata") {
+    const index = Math.floor(Math.max(0, time) / HINATA_IDLE_FRAME_MS) % hinataIdleFrames.length;
+    const frame = hinataIdleFrames[index];
+    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
@@ -302,8 +313,12 @@ function drawPixelSprite(ctx, skin, options = {}) {
       // Fixed union of idle and both walks; preserve center and baseline.
       const pixelScale = height / 253;
       ctx.drawImage(image, 64, 0, 126, 253, -64 * pixelScale, 4 * scale - height, 126 * pixelScale, height);
+    } else if (skin === "hinata" && image !== characterImages.hinata) {
+      // One crop across all idle frames keeps her centered and on the floor.
+      const pixelScale = height / 248;
+      ctx.drawImage(image, 59, 5, 137, 248, -69 * pixelScale, 4 * scale - height, 137 * pixelScale, height);
     } else {
-      // Hinata's still and Naruto's loading fallback use their original crops.
+      // The supplied stills are kept as loading fallbacks.
       const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS[skin].crop;
       const width = height * cropWidth / cropHeight;
       ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
