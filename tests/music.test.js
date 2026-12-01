@@ -184,3 +184,26 @@ test('unavailable playlist reports an error and does not alter the room queue', 
   assert.match(element('musicStatus').textContent,/private or unavailable/);
   assert.equal(music.snapshot().queue.length,1);
 });
+
+test('guests are prompted to listen directly, can minimize while listening, and closing stops only local audio', async () => {
+  const host = setup(), guest = setup({host:false});
+  host.music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ']});
+  host.music.handleRequest({kind:'play'});
+  guest.music.receive(plain(host.music.snapshot()));
+  assert.equal(guest.element('musicToggle').textContent, '♪ LISTEN');
+  assert.match(guest.element('musicStatus').textContent, /directly from YouTube/);
+  guest.element('musicToggle').onclick(); await flush();
+  guest.element('musicListen').onclick();
+  assert.equal(guest.music.isListening(), true);
+  assert.equal(guest.element('musicToggle').textContent, '♪ MUSIC');
+  assert.equal(guest.players[0].state,1);
+  guest.element('musicCompact').onclick();
+  assert.equal(guest.element('musicPanel').hidden,false);
+  assert.equal(guest.players[0].state,1);
+  guest.element('musicClose').onclick();
+  assert.equal(guest.element('musicPanel').hidden,true);
+  assert.equal(guest.music.isListening(), false);
+  assert.equal(guest.players[0].state,2);
+  assert.equal(guest.music.snapshot().playing,true);
+  assert.equal(guest.element('musicToggle').textContent, '♪ LISTEN');
+});

@@ -1516,3 +1516,46 @@ test('guest receives music only from its host connection after welcome', async (
   handlers.data({type:'music_state', music:{revision:3}}); handlers.data({type:'music_result', kind:'add', ok:true});
   assert.equal(received.length,2); assert.equal(received[0].revision,2); assert.equal(received[1].revision,3); assert.equal(results.length,1);
 });
+
+test('turning the mic off releases capture and can restore it to an existing call', async () => {
+  const {run, sandbox, element} = loadApp();
+  const tracks = [], session = {type:'auto'}, requests = [];
+  sandbox.navigator.audioSession = session;
+  sandbox.navigator.mediaDevices = {getUserMedia: async options => {
+    requests.push({options, session:session.type});
+    const track = {kind:'audio', stopped:false, stop(){this.stopped=true;}};
+    tracks.push(track);
+    return {getTracks:() => [track], getAudioTracks:() => [track]};
+  }};
+  const sender = {track:{kind:'audio'}, replacements:[], async replaceTrack(track) {this.replacements.push(track); this.track=track;}};
+  sandbox.sender = sender;
+  sandbox.window.LofiMusic = {isListening: () => true};
+  run(`myId = 'me'; remotePlayers.other = {}; activePeer = {call(){ throw Error('unexpected new call'); }};
+    activeMediaCalls.other = {peerConnection: {getSenders: () => [sender], getTransceivers: () => [{sender, receiver:{track:{kind:'audio'}}}]}};`);
+  await element('micBtn').onclick();
+  assert.equal(requests[0].session, 'play-and-record');
+  assert.equal(sender.track, tracks[0]);
+  assert.equal(element('micBtn').textContent, 'MIC ON');
+  await element('micBtn').onclick();
+  assert.equal(tracks[0].stopped, true);
+  assert.equal(run('localStream'), null);
+  assert.equal(sender.track, null);
+  assert.equal(session.type, 'playback');
+  assert.equal(element('micBtn').textContent, 'MIC OFF');
+  await element('micBtn').onclick();
+  assert.equal(sender.track, tracks[1]);
+  assert.equal(session.type, 'play-and-record');
+  assert.equal(requests.length, 2);
+});
+
+test('a microphone permission granted after leaving does not keep the microphone open', async () => {
+  const {run, sandbox, element} = loadApp();
+  let grant; const track = {kind:'audio', stopped:false, stop(){this.stopped=true;}};
+  sandbox.navigator.mediaDevices = {getUserMedia: () => new Promise(resolve => { grant = resolve; })};
+  const pending = element('micBtn').onclick();
+  run('micGeneration++');
+  grant({getTracks:() => [track], getAudioTracks:() => [track]});
+  await pending;
+  assert.equal(track.stopped,true);
+  assert.equal(run('localStream'),null);
+});

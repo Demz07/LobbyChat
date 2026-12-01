@@ -34,6 +34,7 @@
   state = freshState();
   const inRoom = () => !!localPlayer;
   const text = value => { status.textContent = value; };
+  const updateAudioSession = () => { if (typeof updateRoomAudioSession === 'function') updateRoomAudioSession(); };
   function positionNow() {
     const elapsed = state.playing ? Math.max(0, (Date.now() - state.updatedAt) / 1000) : 0;
     return Math.min(state.duration || MAX_DURATION, Math.max(0, state.position + elapsed));
@@ -189,10 +190,12 @@
     }
     if (data.current !== null && !keys.has(data.current)) return false;
     if (data.playing && data.current === null) return false;
+    const wasPlaying = state.playing;
     const needsSeek = data.revision > state.revision && data.current === state.current && Math.abs(data.position - positionNow()) > 0.2;
     state = {queue: data.queue.map(({key, id}) => ({key, id})), current: data.current, playing: data.playing,
       position: Math.min(data.position, data.duration || MAX_DURATION), duration: data.duration,
       shuffle: data.shuffle, repeat: data.repeat, revision: data.revision, updatedAt: Date.now()};
+    if (!wasPlaying && state.playing && !listening) text('Room music is playing. Tap LISTEN ON THIS DEVICE for clear audio directly from YouTube.');
     render(); syncPlayer(needsSeek); return true;
   }
   function onResult(result) {
@@ -202,15 +205,20 @@
   }
   function reset() {
     if (importing) finishImport(null, 'Playlist import canceled.');
-    listening = false;
+    listening = false; updateAudioSession();
     if (player) { try { player.stopVideo(); } catch (_) {} }
     loadedKey = null; currentTitle = ''; serial = 0; shuffleBag = []; shuffleHistory = []; state = freshState();
     panel.hidden = true; panel.classList.remove('compact'); toggle.setAttribute('aria-expanded', 'false');
     $('musicCompact').textContent = '−'; $('musicCompact').setAttribute('aria-label', 'Minimize music controls');
-    text('Open the player to listen. Everyone can add songs.'); render();
+    text('Each person should tap LISTEN here to hear YouTube directly.'); render();
   }
   function render() {
     const current = track();
+    const needsListening = state.playing && !listening;
+    toggle.textContent = needsListening ? '♪ LISTEN' : '♪ MUSIC';
+    toggle.setAttribute('aria-label', needsListening ? 'Room music is playing. Open music to listen on this device' : 'Open room music player');
+    if (needsListening) toggle.classList.add('music-needs-listen');
+    else toggle.classList.remove('music-needs-listen');
     $('musicNow').textContent = current ? `NOW: ${currentTitle || `YouTube ${current.id}`}` : 'Nothing in the queue yet';
     $('musicCount').textContent = String(state.queue.length);
     $('musicPlay').textContent = state.playing ? '❚❚ PAUSE' : '▶ PLAY';
@@ -224,6 +232,8 @@
     $('musicElapsed').textContent = asTime(positionNow());
     $('musicDuration').textContent = state.duration ? asTime(state.duration) : '–:––';
     $('musicListen').textContent = listening ? '♪ LISTENING ON THIS DEVICE' : '▶ LISTEN ON THIS DEVICE';
+    if (listening) $('musicListen').classList.add('is-listening');
+    else $('musicListen').classList.remove('is-listening');
     const signature = JSON.stringify([state.queue, state.current, currentTitle]);
     if (signature === queueSignature) return;
     queueSignature = signature;
@@ -268,7 +278,7 @@
             onReady: e => { if (settled) return; settled = true; clearTimeout(timeout); player = e.target; player.setVolume(Number($('musicVolume').value)); resolve(player); syncPlayer(true); },
             onStateChange: onPlayerState,
             onError: onPlayerError,
-            onAutoplayBlocked: () => { listening = false; render(); text('Autoplay was blocked. Tap LISTEN, then press play in the YouTube player if needed.'); },
+            onAutoplayBlocked: () => { listening = false; updateAudioSession(); render(); text('Autoplay was blocked. Tap LISTEN, then press play in the YouTube player if needed.'); },
           },
         });
       } catch (error) { clearTimeout(timeout); settled = true; reject(error); }
@@ -353,7 +363,8 @@
   };
   $('musicClose').onclick = () => {
     if (importing) finishImport(null, 'Playlist import canceled.');
-    listening = false; panel.hidden = true; toggle.setAttribute('aria-expanded', 'false');
+    listening = false; updateAudioSession(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false');
+    text('Tap LISTEN ON THIS DEVICE to hear YouTube directly.');
     if (player) { try { player.pauseVideo(); } catch (_) {} }
     render();
   };
@@ -363,9 +374,9 @@
     $('musicCompact').setAttribute('aria-label', compact ? 'Expand music controls' : 'Minimize music controls');
   };
   $('musicListen').onclick = () => {
-    listening = true; render();
+    listening = true; updateAudioSession(); render();
     if (player) { syncPlayer(true); if (state.playing) { try { player.playVideo(); } catch (_) {} } }
-    else ensurePlayer().then(() => { if (!panel.hidden) syncPlayer(true); }).catch(() => { listening = false; render(); text('Could not load YouTube. Check your connection and try again.'); });
+    else ensurePlayer().then(() => { if (!panel.hidden) syncPlayer(true); }).catch(() => { listening = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
     text(state.playing ? 'Listening here. If audio does not start, press play in the YouTube player.' : 'Ready to listen. Use PLAY to start room music.');
   };
   $('musicAddForm').onsubmit = event => {
@@ -377,7 +388,7 @@
     else if (state.queue.length >= MAX_QUEUE) text('The room queue is full (200 songs).');
     else if (request({kind: 'add', ids: [link.id]})) { input.value = ''; text(isHost ? 'Song added to the room queue.' : 'Song requested; waiting for the host.'); }
   };
-  $('musicPlay').onclick = () => { if (!state.playing) { listening = true; render(); if (player) syncPlayer(true); } request({kind: state.playing ? 'pause' : 'play'}); };
+  $('musicPlay').onclick = () => { if (!state.playing) { listening = true; updateAudioSession(); render(); if (player) syncPlayer(true); } request({kind: state.playing ? 'pause' : 'play'}); };
   $('musicPrev').onclick = () => request({kind: 'previous'});
   $('musicNext').onclick = () => request({kind: 'next'});
   $('musicShuffle').onclick = () => request({kind: 'shuffle', value: !state.shuffle});
@@ -385,7 +396,7 @@
   $('musicSeek').onchange = () => request({kind: 'seek', position: Number($('musicSeek').value)});
   $('musicVolume').oninput = () => { if (player) { try { player.setVolume(Number($('musicVolume').value)); } catch (_) {} } };
   $('musicClear').onclick = () => request({kind: 'clear'});
-  window.LofiMusic = {reset, snapshot, receive, handleRequest, parseLink, onResult};
+  window.LofiMusic = {reset, snapshot, receive, handleRequest, parseLink, onResult, isListening: () => listening};
   render();
   setInterval(() => {
     if (!inRoom()) return;
