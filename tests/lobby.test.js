@@ -1282,7 +1282,7 @@ test('Naruto stays slightly taller in idle, both walks and portrait fallback', (
   assert.ok(Math.abs(hinata[6] + hinata[8] - 40) < 1e-9);
 });
 
-test('Hinata uses all supplied idle frames in order, including while moving', () => {
+test('Hinata uses all supplied idle frames in order and while moving left', () => {
   const {run, sandbox} = loadApp();
   const hashes = [
     'b4bd87c275bb67c4e8c602e9a125f2fc244fcf6bef41e015e89068ffb07e8173',
@@ -1309,7 +1309,7 @@ test('Hinata uses all supplied idle frames in order, including while moving', ()
     drawPixelSprite(recorder, 'hinata', {time:4 * HINATA_IDLE_FRAME_MS, moving:true, facing:1, scale:10});`);
   for (let i = 0; i < 10; i++) {
     assert.equal(draws[i][0].src, `assets/frames/hinata/idle-${i % 9}.png`);
-    assert.deepEqual(Array.from(draws[i].slice(1,5)), [59, 5, 137, 248]);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [51, 5, 145, 248]);
     assert.deepEqual(Array.from(draws[i].slice(5)), Array.from(draws[0].slice(5)));
     assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
     assert.equal(draws[i][8], 165);
@@ -1320,4 +1320,46 @@ test('Hinata uses all supplied idle frames in order, including while moving', ()
     assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[4].slice(1)));
     assert.deepEqual(Array.from(scales[i]), [1, 1]);
   }
+});
+
+test('Hinata uses the supplied right walk frames without mirroring and keeps idle when moving left', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    '5cc542fc8eecf9186721dcdfa135825777cb50dc9c7a8c1eea9eda97987a39e0',
+    'c4a57eb25653387d4c158d6163e56ea4536da2d05f088298375eef62dc199a66',
+    '12930c580f262ebfe9440651a8197094499c41c0cff3a84bab3cc965a18656eb',
+    'e8386ed2b96a9714abb9e9080f883582c34709d58513dc78d1fed5c40c5a913f',
+    'feec6b2d4e4ce96e4bde652e97daa895e4e305df006b450175e9263da8b0cea3',
+    '4481e5c88a96a1c19a34af5596c9e67b78a3980a3d5c8b7ea9ebf1d2a3625a49',
+    'd76e94f8d438c3d6b630d63cc76cee2eadc342672a8ab39af9b615c765859694',
+    'fd5fa12a9db0828877bfe624ce2697a0b56afb216674026f00f7d2d8e0e129a1',
+    '066dd8e7f9e467365cdc3053240868563ca107c10393da2a97d4fd6d6d8676c5',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/hinata/walk-right-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`hinataWalkRightFrames[${i}].src`), `assets/frames/hinata/walk-right-${i}.png`);
+  }
+  const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
+  run(`hinataIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    hinataWalkRightFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'hinata', {time:i * HINATA_WALK_FRAME_MS, moving:true, facing:1, scale:10});
+    drawPixelSprite(recorder, 'hinata', {time:4 * HINATA_IDLE_FRAME_MS, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'hinata', {time:0, moving:false, facing:1, scale:10});
+    hinataWalkRightFrames[0].complete = false;
+    drawPixelSprite(recorder, 'hinata', {time:0, moving:true, facing:1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(calls[i][0].src, `assets/frames/hinata/walk-right-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [51, 5, 145, 248]);
+    assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
+    assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+  assert.equal(calls[10][0].src, 'assets/frames/hinata/idle-4.png');
+  assert.deepEqual(Array.from(scales[10]), [1, 1]);
+  assert.equal(calls[11][0].src, 'assets/frames/hinata/idle-0.png');
+  assert.equal(calls[12][0].src, 'assets/frames/hinata/idle-0.png');
+  assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
 });
