@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
     <title>Pixel Lobby - Chat & Voice Call</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -36,7 +36,7 @@
         <!-- HEADER -->
         <header id="win-header">
           <div class="header-left" id="menu-header-info">
-            <span class="header-title">PIXEL LOBBY</span>
+            <span class="header-title"><span class="brand-star">✦</span> PIXEL LOBBY</span>
           </div>
 
           <div class="header-left" id="room-header-info" style="display: none">
@@ -66,9 +66,9 @@
 
         <!-- 1. START MENU -->
         <div id="menu-screen">
-          <div class="menu-title">SETUP CHARACTER</div>
+          <div class="menu-heading"><div class="eyebrow">A LITTLE WORLD FOR YOU & YOUR FRIENDS</div><h1 class="menu-title">Welcome to<br><span>Pixel Lobby.</span></h1><p>Pick your look, make a room, and hang out.</p></div>
 
-          <div class="avatar-box">
+          <div class="avatar-box"><div class="section-label">01 / YOUR CHARACTER <span>✦</span></div>
             <canvas id="previewCanvas" width="76" height="76"></canvas>
             <div class="skin-selector">
               <button id="prevSkinBtn" class="btn-pixel">&lt;</button>
@@ -85,6 +85,7 @@
             />
           </div>
 
+          <div class="section-label room-label">02 / START A LOBBY <span>✦</span></div>
           <div class="btn-row">
             <button id="create1v1Btn" class="btn-pixel primary">
               CREATE 1-ON-1
@@ -115,7 +116,9 @@
 
         <!-- 2. LOBBY ROOM -->
         <div id="room-screen">
+          <div class="room-toolbar"><div><span class="room-eyebrow">YOUR LITTLE WORLD</span><strong id="environmentName">MEADOW</strong></div><label id="environment-control" for="environmentSelect">WORLD <select id="environmentSelect" aria-label="Change lobby environment"><option value="meadow">MEADOW</option><option value="garden">GARDEN</option><option value="snow">SNOW DAY</option></select></label><span id="environment-guest">HOST CHOOSES THE WORLD</span></div>
           <div id="canvas-wrap">
+            <div class="canvas-hint">✦ TAP ANYWHERE TO MOVE</div>
             <canvas id="lobbyCanvas"></canvas>
           </div>
 
@@ -135,13 +138,13 @@
             <button
               id="emoteToggleBtn"
               class="btn-pixel primary"
-              title="Emotes"
+              title="Emotes" aria-label="Open emotes"
             >
               ☺
             </button>
             <input
               type="text"
-              id="chat-input"
+              id="chat-input" aria-label="Chat message"
               placeholder="Say something..."
               maxlength="45"
               autocomplete="off"

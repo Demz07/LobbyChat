@@ -103,12 +103,12 @@ const SPRITE_WAVE = [
   [0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0],
 ];
 
-const SKINS = ["boy", "girl", "cat", "frog", "angel", "devil"];
+const SKINS = ["boy", "girl", "cat", "frog", "angel", "devil", "scarf", "snowman", "reindeer"];
 
 const COLOR_MAP = {
-  1: "#000000",
-  2: "#ffffff",
-  3: "#b5b4ce",
+  1: "#263348",
+  2: "#fffdf7",
+  3: "#b8c6d1",
 };
 
 // Draws pixel character + skin accessory + dynamic facial expressions
@@ -178,19 +178,27 @@ function drawPixelSprite(ctx, skin, options = {}) {
   const hy = headTopRow - h + 6 + (pose === "idle" ? oy : 0);
 
   if (skin === "boy") {
-    // Cyan Cap
-    ctx.fillStyle = "#0ea5e9";
-    ctx.fillRect(hx + 3, hy, 5, 1);
-    ctx.fillRect(hx + 2, hy + 1, 6, 1);
-    ctx.fillStyle = "#0284c7";
-    ctx.fillRect(hx + 7, hy + 1, 3, 1); // cap brim
+    // Tousled chestnut hair and a little teal jacket.
+    ctx.fillStyle = "#263348";
+    ctx.fillRect(hx + 2, hy - 1, 7, 2);
+    ctx.fillRect(hx + 1, hy + 1, 2, 2);
+    ctx.fillRect(hx + 7, hy + 1, 2, 2);
+    ctx.fillStyle = "#87545a";
+    ctx.fillRect(hx + 3, hy - 1, 5, 1);
+    ctx.fillRect(hx + 2, hy, 6, 2);
+    ctx.fillStyle = "#61b7ac";
+    ctx.fillRect(hx + 3, hy + 9, 5, 3);
   } else if (skin === "girl") {
-    // Pink Bow
-    ctx.fillStyle = "#f43f5e";
-    ctx.fillRect(hx + 6, hy - 1, 2, 2);
-    ctx.fillRect(hx + 8, hy, 2, 2);
-    ctx.fillStyle = "#be123c";
-    ctx.fillRect(hx + 7, hy, 1, 1);
+    // Golden fringe, ponytail and coral outfit.
+    ctx.fillStyle = "#263348";
+    ctx.fillRect(hx + 1, hy - 1, 8, 2);
+    ctx.fillRect(hx, hy, 2, 5);
+    ctx.fillStyle = "#f4c85d";
+    ctx.fillRect(hx + 2, hy - 1, 6, 2);
+    ctx.fillRect(hx + 1, hy, 2, 4);
+    ctx.fillRect(hx + 5, hy + 1, 3, 1);
+    ctx.fillStyle = "#ed8b82";
+    ctx.fillRect(hx + 3, hy + 9, 5, 3);
   } else if (skin === "cat") {
     // Cat Ears & Tail
     ctx.fillStyle = "#111111";
@@ -221,6 +229,31 @@ function drawPixelSprite(ctx, skin, options = {}) {
     ctx.fillRect(hx + 3, hy - 3, 5, 1);
     ctx.fillStyle = "#fef08a";
     ctx.fillRect(hx + 4, hy - 3, 3, 1);
+  } else if (skin === "scarf") {
+    ctx.fillStyle = "#a53050";
+    ctx.fillRect(hx + 2, hy + 7, 7, 2);
+    ctx.fillRect(hx + 3, hy + 9, 2, 3);
+    ctx.fillStyle = "#df7180";
+    ctx.fillRect(hx + 3, hy + 7, 5, 1);
+  } else if (skin === "snowman") {
+    ctx.fillStyle = "#ee9947";
+    ctx.fillRect(hx + 5, hy + 5, 4, 1);
+    ctx.fillStyle = "#a53050";
+    ctx.fillRect(hx + 3, hy + 7, 5, 1);
+    ctx.fillStyle = "#263348";
+    ctx.fillRect(hx + 5, hy + 10, 1, 1);
+    ctx.fillRect(hx + 5, hy + 12, 1, 1);
+  } else if (skin === "reindeer") {
+    ctx.fillStyle = "#263348";
+    ctx.fillRect(hx + 2, hy - 3, 1, 3);
+    ctx.fillRect(hx + 8, hy - 3, 1, 3);
+    ctx.fillRect(hx + 1, hy - 2, 2, 1);
+    ctx.fillRect(hx + 8, hy - 2, 2, 1);
+    ctx.fillStyle = "#a95b5a";
+    ctx.fillRect(hx + 2, hy - 3, 1, 2);
+    ctx.fillRect(hx + 8, hy - 3, 1, 2);
+    ctx.fillStyle = "#c84a56";
+    ctx.fillRect(hx + 5, hy + 5, 2, 1);
   } else if (skin === "devil") {
     // Red Devil Horns & Tail
     ctx.fillStyle = "#ef4444";
@@ -476,6 +509,21 @@ let activePeer = null;
 let isHost = false;
 let roomMode = "1on1";
 let roomId = "";
+let environment = "meadow";
+const ENVIRONMENTS = ["meadow", "garden", "snow"];
+const environmentSelect = document.getElementById("environmentSelect");
+
+function setEnvironment(value) {
+  if (!ENVIRONMENTS.includes(value)) return;
+  environment = value;
+  environmentSelect.value = value;
+  document.getElementById("environmentName").textContent = value === "snow" ? "SNOW DAY" : value.toUpperCase();
+}
+environmentSelect.addEventListener("change", () => {
+  if (!isHost || !localPlayer) return;
+  setEnvironment(environmentSelect.value);
+  broadcastToGuests({ type: "environment", environment });
+});
 let myId = "";
 
 let localPlayer = null;
@@ -504,6 +552,8 @@ function enterRoomUI() {
   roomScreen.style.display = "flex";
   roomHeaderInfo.style.display = "flex";
   roomControls.style.display = "flex";
+  document.getElementById("environment-control").style.display = isHost ? "block" : "none";
+  document.getElementById("environment-guest").style.display = isHost ? "none" : "block";
   resizeCanvas();
   updateHeaderInfo();
 }
@@ -565,6 +615,7 @@ async function startHost(mode) {
     conn.on("data", (d) => handleHostData(conn, d));
     conn.on("close", () => {
       const pid = conn.peer;
+      if (hostConns[pid] !== conn) return;
       delete hostConns[pid];
       delete remotePlayers[pid];
       removePeerMedia(pid);
@@ -583,7 +634,15 @@ async function startHost(mode) {
 
 function handleHostData(conn, d) {
   const pid = conn.peer;
+  if (!d || typeof d !== "object") return;
   if (d.type === "join") {
+    // Capacity must also be checked here: several connections can open before joining.
+    if (!hostConns[pid] && roomMode === "1on1" && Object.keys(hostConns).length >= 1) {
+      conn.send({ type: "room_full" });
+      setTimeout(() => conn.close(), 300);
+      return;
+    }
+    if (hostConns[pid]) return;
     hostConns[pid] = conn;
     remotePlayers[pid] = new Character(pid, d.name, d.skin, d.x, d.y);
     updateHeaderInfo();
@@ -611,7 +670,7 @@ function handleHostData(conn, d) {
       }
     });
 
-    conn.send({ type: "welcome", mode: roomMode, players: playersSnapshot });
+    conn.send({ type: "welcome", mode: roomMode, environment, players: playersSnapshot });
     broadcastToGuests(
       {
         type: "player_joined",
@@ -669,11 +728,13 @@ document.getElementById("joinBtn").onclick = async () => {
       reliable: true,
     });
 
+    let welcomed = false;
     const timeout = setTimeout(() => {
-      if (!localPlayer) {
+      if (!welcomed) {
         menuStatus.style.color = "#ef4444";
         menuStatus.textContent = "ROOM NOT FOUND!";
-        activePeer.destroy();
+        if (activePeer) activePeer.destroy();
+        localPlayer = null;
       }
     }, 8000);
 
@@ -691,8 +752,8 @@ document.getElementById("joinBtn").onclick = async () => {
     });
 
     guestConn.on("data", (d) => {
-      clearTimeout(timeout);
       if (d.type === "room_full") {
+        clearTimeout(timeout);
         menuStatus.style.color = "#ef4444";
         menuStatus.textContent = "ROOM IS FULL (1v1 MAX 2)!";
         activePeer.destroy();
@@ -701,7 +762,10 @@ document.getElementById("joinBtn").onclick = async () => {
       }
 
       if (d.type === "welcome") {
+        welcomed = true;
+        clearTimeout(timeout);
         roomMode = d.mode;
+        setEnvironment(d.environment || "meadow");
         window.history.replaceState({}, "", `?room=${roomId}`);
         enterRoomUI();
         d.players.forEach((p) => {
@@ -710,6 +774,8 @@ document.getElementById("joinBtn").onclick = async () => {
           remotePlayers[p.id] = ch;
         });
         updateHeaderInfo();
+      } else if (d.type === "environment") {
+        setEnvironment(d.environment);
       } else if (d.type === "player_joined") {
         remotePlayers[d.id] = new Character(d.id, d.name, d.skin, d.x, d.y);
         updateHeaderInfo();
@@ -728,7 +794,14 @@ document.getElementById("joinBtn").onclick = async () => {
       }
     });
 
-    guestConn.on("close", () => leaveRoom());
+    guestConn.on("close", () => {
+      clearTimeout(timeout);
+      if (welcomed) leaveRoom();
+      else {
+        localPlayer = null;
+        if (activePeer) activePeer.destroy();
+      }
+    });
   });
 
   activePeer.on("call", handleIncomingCall);
@@ -1034,6 +1107,54 @@ document.getElementById("returnTabBtn").onclick = () => {
   if (pipWin && !pipWin.closed) pipWin.close();
 };
 
+// Small procedural pixel assets keep the world crisp at every viewport size.
+function drawEnvironment(ctx, width, height, world) {
+  const palettes = {
+    meadow: { ground: "#c4e3a8", tile: "#b8d99e", dark: "#519c6c", light: "#80c984", trunk: "#b77f68", flower: "#f5e6a1" },
+    garden: { ground: "#e4d8aa", tile: "#dace9e", dark: "#588f67", light: "#8dbb7b", trunk: "#aa725e", flower: "#ed9a9d" },
+    snow: { ground: "#e4f0e9", tile: "#d9e9e5", dark: "#538c84", light: "#8ec6ad", trunk: "#a57b6b", flower: "#ffffff" },
+  };
+  const p = palettes[world] || palettes.meadow;
+  ctx.fillStyle = p.ground;
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = p.tile;
+  const tile = 32;
+  for (let y = 0; y < height; y += tile) {
+    for (let x = 0; x < width; x += tile) {
+      if ((x / tile + y / tile) % 2 === 0) ctx.fillRect(x, y, tile, tile);
+    }
+  }
+  // Deterministic decoration, mostly along the edges, leaving a clear play area.
+  const pixel = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+  function tree(x, y, size = 4) {
+    const rect = (a, b, w, h, color) => pixel(x + a * size, y + b * size, w * size, h * size, color);
+    rect(2, 11, 6, 1, "#8baa91");
+    rect(4, 7, 2, 4, "#36484a"); rect(4, 7, 2, 3, p.trunk);
+    rect(2, 1, 6, 1, "#36484a"); rect(1, 2, 8, 6, "#36484a"); rect(2, 8, 6, 1, "#36484a");
+    rect(2, 2, 6, 5, p.dark); rect(4, 2, 4, 5, p.light); rect(3, 7, 4, 1, p.light);
+    rect(5, 3, 1, 1, world === "snow" ? "#ffffff" : "#a7da96");
+  }
+  function plant(x, y, flower) {
+    pixel(x + 4, y + 5, 3, 8, p.dark); pixel(x, y + 6, 4, 3, p.dark); pixel(x + 7, y + 8, 4, 3, p.dark);
+    pixel(x + 1, y + 5, 3, 2, p.light); pixel(x + 7, y + 7, 3, 2, p.light);
+    if (flower) { pixel(x + 2, y + 1, 7, 5, p.flower); pixel(x + 4, y + 2, 3, 3, "#dfad65"); }
+  }
+  tree(8, 58, 3); tree(Math.max(8, width - 42), 90, 3);
+  tree(12, Math.max(130, height - 80), 3); tree(Math.max(10, width - 48), Math.max(150, height - 74), 4);
+  for (let i = 0; i < 18; i++) {
+    const x = (i * 79 + 17) % Math.max(width - 12, 1);
+    const y = 60 + (i * 113 + 19) % Math.max(height - 75, 1);
+    if (x < width * .22 || x > width * .78 || y > height * .82) plant(x, y, i % 3 === 0);
+  }
+  // A tiny pixel cat companion watches over the lobby.
+  const cx = width * .78, cy = height * .78;
+  pixel(cx, cy + 5, 25, 11, "#354640"); pixel(cx + 3, cy + 7, 19, 7, "#f0b875");
+  pixel(cx + 2, cy, 6, 8, "#354640"); pixel(cx + 17, cy, 6, 8, "#354640");
+  pixel(cx + 5, cy + 2, 3, 5, "#f0b875"); pixel(cx + 17, cy + 2, 3, 5, "#f0b875");
+  pixel(cx + 7, cy + 8, 2, 2, "#354640"); pixel(cx + 16, cy + 8, 2, 2, "#354640");
+  pixel(cx + 24, cy + 3, 3, 9, "#354640"); pixel(cx + 26, cy, 3, 5, "#354640");
+}
+
 function renderLoop() {
   // Animate Menu Preview (Idle Breathing & Blinking)
   if (menuScreen.style.display !== "none") {
@@ -1055,8 +1176,7 @@ function renderLoop() {
 
   // Render Lobby Room
   if (roomScreen.style.display === "flex") {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawEnvironment(ctx, canvas.width, canvas.height, environment);
 
     const allChars = [];
     if (localPlayer) allChars.push(localPlayer);
