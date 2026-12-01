@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=audio2" />
+    <link rel="stylesheet" href="style.css?v=localmusic1" />
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <script src="app.js?v=audio2" defer></script>
-    <script src="music.js?v=audio2" defer></script>
+    <script src="app.js?v=localmusic1" defer></script>
+    <script src="music.js?v=localmusic1" defer></script>
   </head>
   <body>
     <section id="orientationPrompt" class="orientation-prompt" role="dialog" aria-modal="true" aria-labelledby="orientationTitle" aria-describedby="orientationHelp" tabindex="-1" hidden>
@@ -153,12 +153,12 @@
         <div id="musicControls" class="music-controls">
           <form id="musicAddForm" class="music-add-form"><label for="musicLink">ADD A YOUTUBE VIDEO OR PLAYLIST</label><div><input id="musicLink" type="url" placeholder="Paste YouTube link" autocomplete="off" required /><button type="submit" class="btn-pixel primary">ADD</button></div></form>
           <div id="musicNow" class="music-now">Nothing in the queue yet</div>
-          <div class="music-transport"><button id="musicPrev" type="button" class="btn-pixel" aria-label="Previous song">|◀</button><button id="musicPlay" type="button" class="btn-pixel primary" aria-label="Play room music">▶ PLAY</button><button id="musicNext" type="button" class="btn-pixel" aria-label="Next song">▶|</button><button id="musicShuffle" type="button" class="btn-pixel" aria-pressed="false" title="Shuffle">SHUFFLE OFF</button><button id="musicRepeat" type="button" class="btn-pixel" title="Repeat mode">REPEAT OFF</button></div>
-          <div class="music-seek-row"><span id="musicElapsed">0:00</span><input id="musicSeek" type="range" min="0" max="0" value="0" step="1" aria-label="Seek room playback" /><span id="musicDuration">–:––</span></div>
+          <div class="music-transport"><button id="musicPrev" type="button" class="btn-pixel" aria-label="Previous song">|◀</button><button id="musicPlay" type="button" class="btn-pixel primary" aria-label="Play music on this device">▶ PLAY</button><button id="musicNext" type="button" class="btn-pixel" aria-label="Next song">▶|</button><button id="musicShuffle" type="button" class="btn-pixel" aria-pressed="false" title="Shuffle">SHUFFLE OFF</button><button id="musicRepeat" type="button" class="btn-pixel" title="Repeat mode">REPEAT OFF</button></div>
+          <div class="music-seek-row"><span id="musicElapsed">0:00</span><input id="musicSeek" type="range" min="0" max="0" value="0" step="1" aria-label="Seek playback on this device" /><span id="musicDuration">–:––</span></div>
           <label class="music-volume">THIS DEVICE VOLUME <input id="musicVolume" type="range" min="0" max="100" value="70" aria-label="Volume on this device" /></label>
           <div class="music-queue-heading"><span>ROOM QUEUE <span id="musicCount">0</span></span><button id="musicClear" type="button" class="btn-pixel">CLEAR</button></div>
           <ol id="musicQueue" class="music-queue" aria-label="Music queue"></ol>
-          <p class="music-help">Each device plays directly from YouTube. Volume is local; room controls sync for everyone. Minimize keeps the video visible while listening; close stops local audio.</p>
+          <p class="music-help">The queue is shared. Song choice, playback, shuffle, repeat and volume are local. Music pauses here while your mic is on.</p>
         </div>
       </div>
     </section>

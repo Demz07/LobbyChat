@@ -1065,12 +1065,16 @@ micBtn.onclick = async () => {
       micBtn.classList.remove("active");
       micBtn.classList.add("muted");
       updateRoomAudioSession();
+      window.LofiMusic?.setMicActive?.(false);
       const silentTrack = getSilentAudioStream()?.getAudioTracks()[0] || null;
       await Promise.all(Object.values(activeMediaCalls).map(call => {
         const sender = audioSender(call);
         return sender ? sender.replaceTrack(silentTrack).catch(() => {}) : Promise.resolve();
       }));
     } else {
+      // Stop local music before requesting microphone capture so it cannot
+      // leak through the mic while the browser permission prompt is open.
+      window.LofiMusic?.setMicActive?.(true);
       try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (_) {}
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -1095,6 +1099,7 @@ micBtn.onclick = async () => {
       }));
     }
   } catch (err) {
+    if (generation === micGeneration && !localStream) window.LofiMusic?.setMicActive?.(false);
     updateRoomAudioSession();
     if (generation === micGeneration) alert("Mic permission denied or unavailable: " + err.message);
   } finally {
