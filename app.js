@@ -29,244 +29,107 @@ async function getPeerConfig() {
 // ==========================================
 // 2. PIXEL SPRITES, SKINS & ANIMATIONS
 // ==========================================
-// 0: empty, 1: black outline, 2: white body, 3: shadow (#b5b4ce), 6: blush/accent
-const SPRITE_IDLE = [
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
-  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 3, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 3, 3, 1, 0, 0],
-  [0, 0, 1, 2, 2, 1, 1, 3, 1, 0, 0, 0],
-  [0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0],
-];
-
-const SPRITE_WALK = [
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
-  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [1, 2, 2, 2, 2, 2, 2, 3, 3, 1, 0, 0],
-  [1, 2, 1, 1, 0, 0, 1, 3, 3, 1, 0, 0],
-  [1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0],
-];
-
-// Sitting cute pose (^ ^) inspired by reference sprite
-const SPRITE_SIT = [
-  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
-  [0, 1, 1, 2, 1, 2, 1, 2, 1, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 3, 3, 1, 0, 0],
-  [0, 1, 2, 2, 2, 1, 3, 3, 1, 0, 0, 0],
-  [0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0],
-];
-
-// Wave pose (arm raised)
-const SPRITE_WAVE = [
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
-  [0, 1, 2, 1, 2, 2, 2, 1, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 0, 1, 1],
-  [0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 2, 1],
-  [0, 0, 1, 2, 2, 2, 2, 2, 1, 2, 1, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 1, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 2, 3, 1, 0, 0],
-  [0, 1, 2, 2, 2, 2, 2, 3, 3, 1, 0, 0],
-  [0, 0, 1, 2, 2, 1, 1, 3, 1, 0, 0, 0],
-  [0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 0],
-];
-
 const SKINS = ["boy", "girl", "cat", "frog", "angel", "devil", "scarf", "snowman", "reindeer"];
 
-const COLOR_MAP = {
-  1: "#263348",
-  2: "#fffdf7",
-  3: "#b8c6d1",
+// A 16 x 20 pixel base gives every character a shared silhouette, while the
+// palettes, hairstyles and accessories make each outfit immediately distinct.
+const CHARACTER_FRAME = [
+  ".....111111.....",
+  "...1122222211...",
+  "..122222222221..",
+  ".1222222222221..",
+  ".1222222222221..",
+  ".1222222222221..",
+  ".1222222222221..",
+  ".1222222222331..",
+  "..12222222331...",
+  "...111111111....",
+  "....1444441.....",
+  "...144444441....",
+  "..14444444441...",
+  "..14444445541...",
+  "..14444445541...",
+  "..11444445511...",
+  "....1441141.....",
+  "....1441141.....",
+  "....111..11.....",
+  "................",
+];
+
+const CHARACTER_PALETTES = {
+  boy:      ["#f6c6a4", "#dc977f", "#61b4a9", "#438c86"],
+  girl:     ["#f9cba8", "#e6a18e", "#ef8581", "#c85f6a"],
+  cat:      ["#fcfaf0", "#b8c7d0", "#e5b878", "#c9905d"],
+  frog:     ["#fcfaf0", "#b8c7d0", "#81bc78", "#599962"],
+  angel:    ["#fcfaf0", "#b8c7d0", "#e6d9f3", "#b8a9d4"],
+  devil:    ["#fcfaf0", "#b8c7d0", "#e8847d", "#bd5e62"],
+  scarf:    ["#fcfaf0", "#b8c7d0", "#f6f5ec", "#bdcbd0"],
+  snowman:  ["#fcfaf0", "#b8c7d0", "#f6f5ec", "#bdcbd0"],
+  reindeer: ["#fcfaf0", "#b8c7d0", "#f6f5ec", "#bdcbd0"],
 };
 
-// Draws pixel character + skin accessory + dynamic facial expressions
 function drawPixelSprite(ctx, skin, options = {}) {
-  const {
-    pose = "idle", // 'idle' | 'walk' | 'sit' | 'wave'
-    expression = "normal", // 'normal' | 'blink' | 'mad' | 'sleep' | 'happy'
-    bobY = 0, // 0 or 1 for breathing idle
-    facing = 1,
-    scale = 2.5,
-  } = options;
-
-  let base = SPRITE_IDLE;
-  if (pose === "walk") base = SPRITE_WALK;
-  else if (pose === "sit") base = SPRITE_SIT;
-  else if (pose === "wave") base = SPRITE_WAVE;
-
-  const frame = base.map((r) => [...r]);
-
-  // Apply facial expression overrides on standing frames
-  if (pose !== "sit") {
-    if (expression === "blink" || expression === "sleep") {
-      frame[3][3] = 2;
-      frame[3][7] = 2;
-      frame[4][3] = 1;
-      frame[4][7] = 1;
-    } else if (expression === "mad") {
-      // Squinting angry eyes (> <) like reference sprite row 2 col 3
-      frame[3][3] = 1;
-      frame[3][4] = 2;
-      frame[3][7] = 2;
-      frame[3][8] = 1;
-      frame[4][3] = 2;
-      frame[4][4] = 1;
-      frame[4][7] = 1;
-      frame[4][8] = 2;
-    } else if (expression === "happy") {
-      frame[3][3] = 1;
-      frame[4][3] = 2;
-      frame[3][7] = 1;
-      frame[4][7] = 2;
-    }
+  const { pose = "idle", expression = "normal", bobY = 0, facing = 1, scale = 2.5 } = options;
+  const colors = CHARACTER_PALETTES[skin] || CHARACTER_PALETTES.scarf;
+  const palette = { "1": "#293548", "2": colors[0], "3": colors[1], "4": colors[2], "5": colors[3] };
+  const frame = CHARACTER_FRAME.map(row => row.split(""));
+  if (pose === "walk") {
+    frame[16] = "..111441.1411...".split("");
+    frame[17] = "..14411...1441..".split("");
+    frame[18] = "..1111....1111..".split("");
+  } else if (pose === "sit") {
+    frame[16] = "..14444444441...".split("");
+    frame[17] = "..14441144441...".split("");
+    frame[18] = "..1111..11111...".split("");
   }
-
   ctx.save();
   ctx.scale(facing * scale, scale);
+  const shift = pose === "idle" ? Math.round(bobY) : 0;
+  const px = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x - 8, y - 14 + (y < 10 ? shift : 0), w, h); };
+  frame.forEach((row, y) => row.forEach((color, x) => {
+    if (palette[color]) px(x, y, 1, 1, palette[color]);
+  }));
 
-  const h = frame.length;
-  const w = frame[0].length;
-  const headTopRow = pose === "sit" ? 2 : 0;
-  const oy = pose === "idle" ? bobY : 0;
+  // Eyes, cheeks, collar and a small highlight add expression at pixel scale.
+  const dark = "#293548";
+  const eyeY = expression === "blink" || expression === "sleep" ? 6 : 5;
+  px(4, eyeY, 1, expression === "normal" || expression === "mad" ? 2 : 1, dark);
+  px(10, eyeY, 1, expression === "normal" || expression === "mad" ? 2 : 1, dark);
+  if (expression === "mad") { px(3, 4, 2, 1, dark); px(10, 4, 2, 1, dark); }
+  px(3, 7, 1, 1, "#eea7a2"); px(11, 7, 1, 1, "#eea7a2");
+  px(7, 8, 1, 1, colors[1]);
+  px(6, 10, 3, 1, "#fff9e8");
+  px(6, 12, 1, 2, colors[3]);
+  if (pose === "wave") { px(13, 9, 2, 1, dark); px(14, 7, 1, 3, dark); px(14, 8, 1, 1, colors[0]); }
 
-  // Draw base body pixels
-  for (let r = 0; r < h; r++) {
-    for (let c = 0; c < w; c++) {
-      const p = frame[r][c];
-      if (p !== 0) {
-        ctx.fillStyle = COLOR_MAP[p];
-        const rowShift = r < 8 && pose === "idle" ? oy : 0;
-        ctx.fillRect(c - w / 2, r - h + 6 + rowShift, 1, 1);
-      }
-    }
-  }
-
-  // Draw Skin Accessory relative to head top
-  const hx = -w / 2;
-  const hy = headTopRow - h + 6 + (pose === "idle" ? oy : 0);
-
-  if (skin === "boy") {
-    // Tousled chestnut hair and a little teal jacket.
-    ctx.fillStyle = "#263348";
-    ctx.fillRect(hx + 2, hy - 1, 7, 2);
-    ctx.fillRect(hx + 1, hy + 1, 2, 2);
-    ctx.fillRect(hx + 7, hy + 1, 2, 2);
-    ctx.fillStyle = "#87545a";
-    ctx.fillRect(hx + 3, hy - 1, 5, 1);
-    ctx.fillRect(hx + 2, hy, 6, 2);
-    ctx.fillStyle = "#61b7ac";
-    ctx.fillRect(hx + 3, hy + 9, 5, 3);
-  } else if (skin === "girl") {
-    // Golden fringe, ponytail and coral outfit.
-    ctx.fillStyle = "#263348";
-    ctx.fillRect(hx + 1, hy - 1, 8, 2);
-    ctx.fillRect(hx, hy, 2, 5);
-    ctx.fillStyle = "#f4c85d";
-    ctx.fillRect(hx + 2, hy - 1, 6, 2);
-    ctx.fillRect(hx + 1, hy, 2, 4);
-    ctx.fillRect(hx + 5, hy + 1, 3, 1);
-    ctx.fillStyle = "#ed8b82";
-    ctx.fillRect(hx + 3, hy + 9, 5, 3);
+  if (skin === "boy" || skin === "girl") {
+    const hair = skin === "boy" ? "#80515a" : "#edbf58";
+    const highlight = skin === "boy" ? "#b5766b" : "#ffe18a";
+    px(3, 1, 9, 1, dark); px(2, 2, 11, 2, hair);
+    px(2, 4, 3, 1, hair); px(5, 4, 2, 1, hair); px(10, 4, 3, 1, hair);
+    px(4, 2, 5, 1, highlight);
+    if (skin === "girl") { px(1, 2, 2, 6, dark); px(1, 3, 1, 4, hair); px(11, 2, 2, 2, "#e9827d"); }
   } else if (skin === "cat") {
-    // Cat Ears & Tail
-    ctx.fillStyle = "#111111";
-    ctx.fillRect(hx + 2, hy - 2, 2, 2);
-    ctx.fillRect(hx + 7, hy - 2, 2, 2);
-    ctx.fillStyle = "#fda4af"; // pink inner ear
-    ctx.fillRect(hx + 2, hy - 1, 1, 1);
-    ctx.fillRect(hx + 8, hy - 1, 1, 1);
-    // Cute tail
-    ctx.fillStyle = "#111111";
-    ctx.fillRect(hx - 1, hy + 11, 1, 2);
-    ctx.fillRect(hx - 2, hy + 9, 1, 2);
+    px(2, -1, 3, 3, dark); px(10, -1, 3, 3, dark);
+    px(3, 0, 1, 2, "#ef9a9b"); px(11, 0, 1, 2, "#ef9a9b");
+    px(13, 14, 1, 3, dark); px(14, 12, 1, 3, dark);
   } else if (skin === "frog") {
-    // Green Frog Hood + Bulging Eyes
-    ctx.fillStyle = "#22c55e";
-    ctx.fillRect(hx + 2, hy - 1, 7, 2);
-    ctx.fillRect(hx + 2, hy - 2, 2, 1);
-    ctx.fillRect(hx + 7, hy - 2, 2, 1);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(hx + 2, hy - 1, 2, 1);
-    ctx.fillRect(hx + 7, hy - 1, 2, 1);
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(hx + 3, hy - 1, 1, 1);
-    ctx.fillRect(hx + 7, hy - 1, 1, 1);
+    px(2, -1, 4, 3, dark); px(9, -1, 4, 3, dark);
+    px(3, 0, 2, 2, "#87cb7a"); px(10, 0, 2, 2, "#87cb7a");
+    px(4, 0, 1, 1, dark); px(10, 0, 1, 1, dark); px(3, 2, 9, 1, "#87cb7a");
   } else if (skin === "angel") {
-    // Floating Golden Halo
-    ctx.fillStyle = "#facc15";
-    ctx.fillRect(hx + 3, hy - 3, 5, 1);
-    ctx.fillStyle = "#fef08a";
-    ctx.fillRect(hx + 4, hy - 3, 3, 1);
-  } else if (skin === "scarf") {
-    ctx.fillStyle = "#a53050";
-    ctx.fillRect(hx + 2, hy + 7, 7, 2);
-    ctx.fillRect(hx + 3, hy + 9, 2, 3);
-    ctx.fillStyle = "#df7180";
-    ctx.fillRect(hx + 3, hy + 7, 5, 1);
-  } else if (skin === "snowman") {
-    ctx.fillStyle = "#ee9947";
-    ctx.fillRect(hx + 5, hy + 5, 4, 1);
-    ctx.fillStyle = "#a53050";
-    ctx.fillRect(hx + 3, hy + 7, 5, 1);
-    ctx.fillStyle = "#263348";
-    ctx.fillRect(hx + 5, hy + 10, 1, 1);
-    ctx.fillRect(hx + 5, hy + 12, 1, 1);
-  } else if (skin === "reindeer") {
-    ctx.fillStyle = "#263348";
-    ctx.fillRect(hx + 2, hy - 3, 1, 3);
-    ctx.fillRect(hx + 8, hy - 3, 1, 3);
-    ctx.fillRect(hx + 1, hy - 2, 2, 1);
-    ctx.fillRect(hx + 8, hy - 2, 2, 1);
-    ctx.fillStyle = "#a95b5a";
-    ctx.fillRect(hx + 2, hy - 3, 1, 2);
-    ctx.fillRect(hx + 8, hy - 3, 1, 2);
-    ctx.fillStyle = "#c84a56";
-    ctx.fillRect(hx + 5, hy + 5, 2, 1);
+    px(4, -3, 7, 1, dark); px(3, -2, 9, 1, "#e6ae51"); px(5, -2, 5, 1, "#ffeb95");
   } else if (skin === "devil") {
-    // Red Devil Horns & Tail
-    ctx.fillStyle = "#ef4444";
-    ctx.fillRect(hx + 2, hy - 2, 1, 2);
-    ctx.fillRect(hx + 8, hy - 2, 1, 2);
-    ctx.fillRect(hx + 1, hy - 3, 1, 1);
-    ctx.fillRect(hx + 9, hy - 3, 1, 1);
-    // Tail
-    ctx.fillRect(hx - 1, hy + 11, 1, 1);
-    ctx.fillRect(hx - 2, hy + 10, 1, 1);
-    ctx.fillRect(hx - 3, hy + 9, 2, 1);
+    px(2, -2, 2, 4, dark); px(11, -2, 2, 4, dark);
+    px(2, -2, 1, 3, "#dd6b6b"); px(12, -2, 1, 3, "#dd6b6b");
+  } else if (skin === "scarf" || skin === "snowman") {
+    px(3, 9, 9, 2, "#9f3e59"); px(4, 9, 7, 1, "#e17c85");
+    if (skin === "scarf") px(4, 11, 2, 4, "#9f3e59");
+    else { px(7, 7, 4, 1, "#ef9a4c"); px(8, 12, 1, 1, dark); px(8, 15, 1, 1, dark); }
+  } else if (skin === "reindeer") {
+    px(3, -3, 1, 4, dark); px(1, -2, 3, 1, dark); px(11, -3, 1, 4, dark); px(11, -2, 3, 1, dark);
+    px(7, 7, 2, 2, "#cf5962");
   }
-
   ctx.restore();
 }
 
@@ -380,14 +243,17 @@ class Character {
     ctx.translate(Math.round(this.x + offsetX), Math.round(this.y + offsetY));
 
     // Ground Shadow (shrinks slightly if jumping)
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(-12, 14 - Math.round(offsetY), 24, 6);
+    ctx.fillStyle = "#6c947d88";
+    ctx.fillRect(-14, 14 - Math.round(offsetY), 28, 5);
 
     // Name Tag below feet
     ctx.font = '8px "Silkscreen", monospace';
-    ctx.fillStyle = "#64748b";
     ctx.textAlign = "center";
-    ctx.fillText(this.name, 0, 29 - Math.round(offsetY));
+    const nameWidth = ctx.measureText(this.name).width + 10;
+    ctx.fillStyle = "#293548";
+    ctx.fillRect(-nameWidth / 2, 19 - Math.round(offsetY), nameWidth, 13);
+    ctx.fillStyle = "#fff9e8";
+    ctx.fillText(this.name, 0, 28 - Math.round(offsetY));
 
     drawPixelSprite(ctx, this.skin, {
       pose,
@@ -412,7 +278,7 @@ class Character {
 
   drawEmoteParticle(ctx) {
     ctx.save();
-    const floatY = -36 - Math.sin(this.idleTick * 0.12) * 4;
+    const floatY = -55 - Math.sin(this.idleTick * 0.12) * 4;
     ctx.font = '12px "Silkscreen", monospace';
     ctx.textAlign = "center";
 
@@ -444,7 +310,7 @@ class Character {
     const w = Math.min(Math.max(ctx.measureText(txt).width + 16, 42), 180);
     const h = 24;
     const bx = -w / 2;
-    const by = -52;
+    const by = -76;
 
     ctx.fillStyle = "#000";
     ctx.fillRect(bx + 3, by + 3, w, h);
@@ -1107,8 +973,70 @@ document.getElementById("returnTabBtn").onclick = () => {
   if (pipWin && !pipWin.closed) pipWin.close();
 };
 
-// Small procedural pixel assets keep the world crisp at every viewport size.
-function drawEnvironment(ctx, width, height, world) {
+// Generated world art is preloaded locally; the procedural version below is a
+// fallback if an image is unavailable (including while it is still loading).
+const worldImages = Object.fromEntries(["meadow", "garden", "snow"].map(world => {
+  const image = new Image();
+  image.src = `assets/${world}-world.png?v=fountain1`;
+  return [world, image];
+}));
+
+// Source coordinates of each fountain's water basin in the 1024px artwork.
+// The fountains all sit in the bottom-right nine-slice, so this mapping keeps
+// the overlay anchored to the artwork as the viewport changes aspect ratio.
+const FOUNTAIN_CENTERS = {
+  meadow: { x: 872 / 1024, y: 897 / 1024 },
+  garden: { x: 867 / 1024, y: 885 / 1024 },
+  snow: { x: 866 / 1024, y: 884 / 1024 },
+};
+
+function fountainPosition(width, height, world) {
+  const center = FOUNTAIN_CENTERS[world] || FOUNTAIN_CENTERS.meadow;
+  const unit = Math.min(width, height) / 1024;
+  return { x: width - (1 - center.x) * 1024 * unit,
+    y: height - (1 - center.y) * 1024 * unit, unit };
+}
+
+// Small pixel glints and droplets cycle over the fixed water, not the scenery.
+function drawFountainWater(ctx, width, height, world, time = 0) {
+  const { x, y, unit } = fountainPosition(width, height, world);
+  const phase = Math.floor(time / 240) % 4;
+  const rect = (dx, dy, w, h, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x + dx * unit), Math.round(y + dy * unit),
+      Math.max(1, Math.round(w * unit)), Math.max(1, Math.round(h * unit)));
+  };
+  const ripple = [
+    [[-29, 3, 13, 4], [17, 12, 9, 4]],
+    [[-25, 7, 10, 4], [20, 6, 12, 4]],
+    [[-20, 12, 13, 4], [16, 2, 9, 4]],
+    [[-26, 7, 10, 4], [20, 9, 12, 4]],
+  ][phase];
+  ripple.forEach(([dx, dy, w, h]) => rect(dx, dy, w, h, "#a5f3e2"));
+  // A little spray jumps above the spout and back down again.
+  rect(-4, -43 - [0, 5, 9, 4][phase], 6, 6, "#daf9eb");
+  rect(phase % 2 ? 13 : -17, -28 - [3, 8, 3, 0][phase], 5, 5, "#80dfd5");
+}
+
+function drawEnvironment(ctx, width, height, world, time = 0) {
+  const image = worldImages[world];
+  if (image && image.complete && image.naturalWidth && image.naturalHeight) {
+    // Nine slices keep trees and the fountain proportionate on tall and wide screens.
+    const sx = [0, image.naturalWidth * .21, image.naturalWidth * .79, image.naturalWidth];
+    const sy = [0, image.naturalHeight * .21, image.naturalHeight * .79, image.naturalHeight];
+    const edge = Math.min(width, height) * .21;
+    const dx = [0, edge, width - edge, width];
+    const dy = [0, edge, height - edge, height];
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
+      ctx.drawImage(image, sx[x], sy[y], sx[x + 1] - sx[x], sy[y + 1] - sy[y],
+        dx[x], dy[y], dx[x + 1] - dx[x], dy[y + 1] - dy[y]);
+    }
+    ctx.restore();
+    drawFountainWater(ctx, width, height, world, time);
+    return;
+  }
   const palettes = {
     meadow: { ground: "#c4e3a8", tile: "#b8d99e", dark: "#519c6c", light: "#80c984", trunk: "#b77f68", flower: "#f5e6a1" },
     garden: { ground: "#e4d8aa", tile: "#dace9e", dark: "#588f67", light: "#8dbb7b", trunk: "#aa725e", flower: "#ed9a9d" },
@@ -1146,22 +1074,25 @@ function drawEnvironment(ctx, width, height, world) {
     const y = 60 + (i * 113 + 19) % Math.max(height - 75, 1);
     if (x < width * .22 || x > width * .78 || y > height * .82) plant(x, y, i % 3 === 0);
   }
-  // A tiny pixel cat companion watches over the lobby.
-  const cx = width * .78, cy = height * .78;
-  pixel(cx, cy + 5, 25, 11, "#354640"); pixel(cx + 3, cy + 7, 19, 7, "#f0b875");
-  pixel(cx + 2, cy, 6, 8, "#354640"); pixel(cx + 17, cy, 6, 8, "#354640");
-  pixel(cx + 5, cy + 2, 3, 5, "#f0b875"); pixel(cx + 17, cy + 2, 3, 5, "#f0b875");
-  pixel(cx + 7, cy + 8, 2, 2, "#354640"); pixel(cx + 16, cy + 8, 2, 2, "#354640");
-  pixel(cx + 24, cy + 3, 3, 9, "#354640"); pixel(cx + 26, cy, 3, 5, "#354640");
+  // Procedural fallback fountain while the image loads or if it fails.
+  const { x: cx, y: cy, unit } = fountainPosition(width, height, world);
+  const fountainRect = (x, y, w, h, color) =>
+    pixel(cx + x * unit, cy + y * unit, Math.max(1, w * unit), Math.max(1, h * unit), color);
+  fountainRect(-55, -30, 110, 85, "#354c54");
+  fountainRect(-48, -24, 96, 70, "#e7e2cc");
+  fountainRect(-39, -18, 78, 50, "#4ba6a6");
+  fountainRect(-29, -10, 58, 34, "#69c9bc");
+  fountainRect(-9, -45, 18, 37, "#398d94");
+  drawFountainWater(ctx, width, height, world, time);
 }
 
-function renderLoop() {
+function renderLoop(time = 0) {
   // Animate Menu Preview (Idle Breathing & Blinking)
   if (menuScreen.style.display !== "none") {
     previewTick++;
-    pCtx.clearRect(0, 0, 76, 76);
+    pCtx.clearRect(0, 0, 96, 96);
     pCtx.save();
-    pCtx.translate(38, 48);
+    pCtx.translate(48, 60);
     const expr = previewTick % 180 > 170 ? "blink" : "normal";
     const bob = Math.floor(previewTick / 32) % 2 === 1 ? 0.6 : 0;
     drawPixelSprite(pCtx, selectedSkin, {
@@ -1169,14 +1100,14 @@ function renderLoop() {
       expression: expr,
       bobY: bob,
       facing: 1,
-      scale: 3,
+      scale: 3.5,
     });
     pCtx.restore();
   }
 
   // Render Lobby Room
   if (roomScreen.style.display === "flex") {
-    drawEnvironment(ctx, canvas.width, canvas.height, environment);
+    drawEnvironment(ctx, canvas.width, canvas.height, environment, time);
 
     const allChars = [];
     if (localPlayer) allChars.push(localPlayer);
