@@ -18,7 +18,7 @@ function loadApp() {
   }
   const document = { getElementById: element, querySelectorAll: () => [], createElement: () => element('created'), styleSheets: [] };
   const window = { location: { search: '', pathname: '/', origin: 'https://example.test' }, history: { replaceState() {} }, addEventListener() {}, innerWidth: 400 };
-  const sandbox = { document, window, navigator: {}, URLSearchParams, ResizeObserver: class { observe() {} }, requestAnimationFrame() {}, setTimeout() {}, console, Math };
+  const sandbox = { document, window, navigator: {}, URLSearchParams, Image: class { constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; } }, ResizeObserver: class { observe() {} }, requestAnimationFrame() {}, setTimeout() {}, console, Math };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync('app.js', 'utf8'), sandbox);
   return { sandbox, element, run: code => vm.runInContext(code, sandbox) };
@@ -63,4 +63,38 @@ test('welcome contains current world and 1v1 capacity is enforced at join', () =
 test('all environments and character skins render without errors', () => {
   const { run } = loadApp();
   run('ENVIRONMENTS.forEach(world => drawEnvironment(ctx, 320, 600, world)); SKINS.forEach(skin => drawPixelSprite(ctx, skin))');
+});
+
+
+test('generated worlds are loaded locally and drawn when ready', () => {
+  const { run } = loadApp();
+  assert.equal(run('worldImages.meadow.src'), 'assets/meadow-world.png?v=fountain1');
+  assert.equal(run('worldImages.garden.src'), 'assets/garden-world.png?v=fountain1');
+  assert.equal(run('worldImages.snow.src'), 'assets/snow-world.png?v=fountain1');
+  // Exercise both the nine-slice image path and its procedural loading fallback.
+  run('Object.values(worldImages).forEach(image => { image.complete = true; image.naturalWidth = 1024; image.naturalHeight = 1024; }); ENVIRONMENTS.forEach(world => drawEnvironment(ctx, 320, 600, world))');
+});
+
+test('character frames fit their grid and all poses render', () => {
+  const { run } = loadApp();
+  assert.equal(run('CHARACTER_FRAME.length'), 20);
+  assert.equal(run('CHARACTER_FRAME.every(row => row.length === 16)'), true);
+  run('SKINS.forEach(skin => ["idle", "walk", "sit", "wave"].forEach(pose => ["normal", "blink", "mad", "happy", "sleep"].forEach(expression => drawPixelSprite(ctx, skin, { pose, expression }))))');
+});
+
+
+test('fountain water animates at the artwork position on different viewport shapes', () => {
+  const { sandbox, run } = loadApp();
+  const frames = [];
+  sandbox.frames = frames;
+  run(`
+    const recorder = { fillStyle: '', fillRect: (...args) => frames.push(args) };
+    drawFountainWater(recorder, 320, 600, 'meadow', 0);
+    drawFountainWater(recorder, 320, 600, 'meadow', 240);
+  `);
+  assert.notDeepEqual(frames.slice(0, 4), frames.slice(4, 8));
+  const portrait = run('fountainPosition(320, 600, "meadow")');
+  const landscape = run('fountainPosition(600, 320, "meadow")');
+  assert.ok(portrait.x > 250 && portrait.y > 540);
+  assert.ok(landscape.x > 540 && landscape.y > 250);
 });

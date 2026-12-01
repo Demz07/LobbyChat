@@ -36,7 +36,7 @@
         <!-- HEADER -->
         <header id="win-header">
           <div class="header-left" id="menu-header-info">
-            <span class="header-title"><span class="brand-star">✦</span> PIXEL LOBBY</span>
+            <span class="brand-mark" aria-hidden="true">✿</span><span class="header-title">PIXEL LOBBY <small>YOUR COZY CORNER</small></span>
           </div>
 
           <div class="header-left" id="room-header-info" style="display: none">
@@ -66,18 +66,18 @@
 
         <!-- 1. START MENU -->
         <div id="menu-screen">
-          <div class="menu-heading"><div class="eyebrow">A LITTLE WORLD FOR YOU & YOUR FRIENDS</div><h1 class="menu-title">Welcome to<br><span>Pixel Lobby.</span></h1><p>Pick your look, make a room, and hang out.</p></div>
+          <div class="menu-heading"><div class="eyebrow"><span class="online-dot"></span> A LITTLE WORLD FOR YOU &amp; YOUR FRIENDS</div><h1 class="menu-title">LET'S HANG <span>OUT!</span></h1><p>Your own little place to meet, chat &amp; play.</p></div>
 
-          <div class="avatar-box"><div class="section-label">01 / YOUR CHARACTER <span>✦</span></div>
-            <canvas id="previewCanvas" width="76" height="76"></canvas>
+          <div class="avatar-box"><div class="section-label"><span>01 / PICK YOUR PLAYER</span><span class="section-sparkle">✦ ✦ ✦</span></div>
+            <div class="avatar-stage"><span class="stage-decoration left">✿</span><canvas id="previewCanvas" width="96" height="96" aria-label="Character preview"></canvas><span class="stage-decoration right">✦</span><span class="stage-caption">LOOKING GOOD!</span></div>
             <div class="skin-selector">
-              <button id="prevSkinBtn" class="btn-pixel">&lt;</button>
+              <button id="prevSkinBtn" class="btn-pixel" aria-label="Previous character">&lt;</button>
               <span id="skinLabel" class="skin-label">BOY</span>
-              <button id="nextSkinBtn" class="btn-pixel">&gt;</button>
+              <button id="nextSkinBtn" class="btn-pixel" aria-label="Next character">&gt;</button>
             </div>
             <input
               type="text"
-              id="nameInput"
+              id="nameInput" aria-label="Your name"
               class="input-pixel"
               placeholder="YOUR NAME"
               maxlength="8"
@@ -85,17 +85,17 @@
             />
           </div>
 
-          <div class="section-label room-label">02 / START A LOBBY <span>✦</span></div>
+          <div class="section-label room-label"><span>02 / MAKE A LITTLE ROOM</span><span class="section-sparkle">✦ ✦ ✦</span></div>
           <div class="btn-row">
             <button id="create1v1Btn" class="btn-pixel primary">
-              CREATE 1-ON-1
+              <span class="button-icon">♡</span> 1-ON-1
             </button>
             <button id="createGroupBtn" class="btn-pixel active">
-              CREATE GROUP
+              <span class="button-icon">✿</span> GROUP ROOM
             </button>
           </div>
 
-          <div class="divider">OR JOIN BY CODE</div>
+          <div class="divider">HAVE A CODE? JOIN A FRIEND</div>
 
           <div class="btn-row">
             <input
@@ -107,7 +107,7 @@
               style="flex: 1.4"
             />
             <button id="joinBtn" class="btn-pixel blue" style="flex: 1">
-              JOIN
+              JOIN →
             </button>
           </div>
 
@@ -116,7 +116,7 @@
 
         <!-- 2. LOBBY ROOM -->
         <div id="room-screen">
-          <div class="room-toolbar"><div><span class="room-eyebrow">YOUR LITTLE WORLD</span><strong id="environmentName">MEADOW</strong></div><label id="environment-control" for="environmentSelect">WORLD <select id="environmentSelect" aria-label="Change lobby environment"><option value="meadow">MEADOW</option><option value="garden">GARDEN</option><option value="snow">SNOW DAY</option></select></label><span id="environment-guest">HOST CHOOSES THE WORLD</span></div>
+          <div class="room-toolbar"><div class="world-heading"><span class="world-icon" aria-hidden="true">✿</span><div><span class="room-eyebrow">HANGING OUT IN</span><strong id="environmentName">MEADOW</strong></div></div><label id="environment-control" for="environmentSelect">WORLD <select id="environmentSelect" aria-label="Change lobby environment"><option value="meadow">MEADOW</option><option value="garden">GARDEN</option><option value="snow">SNOW DAY</option></select></label><span id="environment-guest">HOST CHOOSES THE WORLD</span></div>
           <div id="canvas-wrap">
             <div class="canvas-hint">✦ TAP ANYWHERE TO MOVE</div>
             <canvas id="lobbyCanvas"></canvas>
@@ -149,7 +149,7 @@
               maxlength="45"
               autocomplete="off"
             />
-            <button id="send-btn" class="btn-pixel">GO</button>
+            <button id="send-btn" class="btn-pixel">SEND</button>
           </footer>
         </div>
       </div>
