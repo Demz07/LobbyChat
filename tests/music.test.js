@@ -41,11 +41,7 @@ function setup({host = true, playerAPI = true} = {}) {
     cuePlaylist(data) {this.calls.push(['playlist',data]); if (this.playlistAuto !== false) queueMicrotask(() => this.events.onStateChange({target:this,data:5}));}
     getPlaylist() {return this.playlist;}
   }
-  const document = {getElementById:element, createElement: tag => {
-    const el = element();
-    if (tag === 'textarea') Object.defineProperty(el, 'innerHTML', {set(value) { el.value = value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"); }});
-    return el;
-  }, head: element(), activeElement:null};
+  const document = {getElementById:element, createElement: () => element(), head: element(), activeElement:null};
   const window = {location:{origin:'https://example.test'}, innerWidth:800, innerHeight:600, addEventListener(type,fn){this['on'+type]=fn;}};
   if (playerAPI) window.YT = {Player:FakePlayer};
   const sandbox = {document, window, URL, AbortController, Math, Date:class extends Date {static now(){return now;}},
@@ -92,25 +88,24 @@ test('only queue edits are accepted or transmitted; snapshots contain no local p
   guest.music.onResult({kind:'add',ok:false}); assert.match(guest.element('musicStatus').textContent,/Could not add/);
 });
 
-test('search adds a named result to the shared queue and validates peer titles', async () => {
-  const host = setup(), guest = setup({host:false}); guest.sandbox.window.LOFI_YOUTUBE_API_KEY = 'public-test-key';
-  const urls = [];
-  guest.sandbox.fetch = async url => { urls.push(new URL(url)); return {ok:true, json:async () => ({items:[
-    {id:{videoId:'dQw4w9WgXcQ'}, snippet:{title:'Song &amp; melody',channelTitle:'Artist'}},
-    {id:{videoId:'bad'},snippet:{title:'Bad result'}}
-  ]})}; };
+test('keyless search adds named results to the shared queue and validates peer titles', async () => {
+  const host = setup(), guest = setup({host:false});
+  const urls = [], options = [];
+  guest.sandbox.fetch = async (url, opts) => { urls.push(new URL(url)); options.push(opts); return {ok:true, json:async () => ([
+    {type:'video',videoId:'dQw4w9WgXcQ',title:'Song & melody',author:'Artist'},
+    {type:'video',videoId:'bad',title:'Bad result'}, {type:'playlist',videoId:'M7lc1UVf-VE',title:'Not a video'}
+  ])}; };
   guest.element('musicSearch').value='song name';
   guest.element('musicSearchForm').onsubmit({preventDefault(){}}); await flush();
-  assert.equal(urls[0].pathname,'/youtube/v3/search'); assert.equal(urls[0].searchParams.get('videoEmbeddable'),'true');
-  assert.equal(urls[0].searchParams.get('q'),'song name');
+  assert.equal(urls[0].origin,'https://yt.chocolatemoo53.com'); assert.equal(urls[0].pathname,'/api/v1/search');
+  assert.equal(urls[0].searchParams.get('type'),'video'); assert.equal(urls[0].searchParams.get('q'),'song name');
+  assert.equal(options[0].credentials,'omit'); assert.equal(options[0].referrerPolicy,'no-referrer');
   assert.equal(guest.element('musicSearchResults').children.length,1);
   const result = guest.element('musicSearchResults').children[0];
-  assert.equal(result.children[0].textContent,'Song & melody — Artist');
-  result.children[1].onclick();
+  assert.equal(result.children[0].textContent,'Song & melody — Artist'); result.children[1].onclick();
   const action = plain(guest.outgoing.at(-1).action);
   assert.deepEqual(action,{kind:'add',ids:['dQw4w9WgXcQ'],titles:['Song & melody']});
-  assert.equal(host.music.handleRequest(action),true);
-  assert.equal(guest.music.receive(plain(host.music.snapshot())),true);
+  assert.equal(host.music.handleRequest(action),true); assert.equal(guest.music.receive(plain(host.music.snapshot())),true);
   assert.equal(host.element('musicQueue').children[0].children[0].textContent,'1. Song & melody');
   assert.equal(guest.element('musicQueue').children[0].children[0].textContent,'1. Song & melody');
   assert.equal(host.music.handleRequest({kind:'add',ids:['jNQXAC9IVRw'],titles:['x'.repeat(161)]}),false);
@@ -118,61 +113,73 @@ test('search adds a named result to the shared queue and validates peer titles',
   assert.equal(guest.music.receive(invalid),false);
 });
 
-test('link and playlist titles are fetched in batches without affecting local playback', async () => {
-  const {sandbox, music, element, players} = setup(); sandbox.window.LOFI_YOUTUBE_API_KEY='public-test-key';
+test('link and playlist titles load when opened without affecting local playback', async () => {
+  const {sandbox, music, element, players} = setup();
   const requests=[];
-  sandbox.fetch=async url => { const u=new URL(url); requests.push(u); return {ok:true,json:async()=>({items:u.searchParams.get('id').split(',').map(id=>({id,snippet:{title:`Song &amp; ${id}`}}))})}; };
+  sandbox.fetch=async url => { const u=new URL(url); requests.push(u); const id=u.pathname.split('/').at(-1); return {ok:true,json:async()=>({videoId:id,title:`Song & ${id}`})}; };
   music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ','M7lc1UVf-VE','jNQXAC9IVRw']});
-  assert.equal(element('musicQueue').children[1].children[0].textContent,'2. Title unavailable');
-  await flush(); assert.equal(requests.length,1); assert.equal(requests[0].pathname,'/youtube/v3/videos');
+  assert.equal(requests.length,0); assert.equal(element('musicQueue').children[1].children[0].textContent,'2. Title unavailable');
+  element('musicToggle').onclick(); await flush();
+  assert.ok(requests.length>=2); assert.match(requests[0].pathname,/^\/api\/v1\/videos\//);
   assert.equal(element('musicQueue').children[1].children[0].textContent,'2. Song & M7lc1UVf-VE');
-  element('musicToggle').onclick(); await flush(); element('musicPlay').onclick();
-  assert.equal(players[0].video,'dQw4w9WgXcQ'); assert.equal(players[0].state,1);
+  element('musicPlay').onclick(); assert.equal(players[0].video,'dQw4w9WgXcQ'); assert.equal(players[0].state,1);
   assert.equal(music.snapshot().queue.length,3);
 });
 
-test('title lookup batches large queues and ignores unavailable videos', async () => {
-  const {sandbox, music, element} = setup(); sandbox.window.LOFI_YOUTUBE_API_KEY='test';
-  const batches=[]; sandbox.fetch=async url => {
-    const ids=new URL(url).searchParams.get('id').split(','); batches.push(ids);
-    return {ok:true,json:async()=>({items:ids.slice(1).map(id=>({id,snippet:{title:'Named '+id}}))})};
-  };
-  const ids=Array.from({length:101},(_,i)=>String(i).padStart(11,'0'));
-  assert.equal(music.handleRequest({kind:'add',ids}),true); await flush();
-  assert.deepEqual(batches.map(batch=>batch.length),[50,50,1]);
-  assert.equal(element('musicQueue').children[0].children[0].textContent,'1. Title unavailable');
+test('queue title lookups limit concurrency and skip unavailable videos', async () => {
+  const {sandbox, music, element} = setup(); element('musicPanel').hidden=false;
+  let active=0, max=0; const pending=[];
+  sandbox.fetch=url=>{ active++; max=Math.max(max,active); return new Promise(resolve=>pending.push({url,done:response=>{active--;resolve(response);}})); };
+  const ids=Array.from({length:6},(_,i)=>String(i).padStart(11,'0'));
+  music.handleRequest({kind:'add',ids}); assert.equal(pending.length,2);
+  while (pending.length) {
+    const current=pending.shift(), id=new URL(current.url).pathname.split('/').at(-1);
+    current.done(id===ids[0] ? {ok:false,status:404} : {ok:true,json:async()=>({videoId:id,title:'Named '+id})});
+    await flush();
+  }
+  assert.equal(max,2); assert.equal(element('musicQueue').children[0].children[0].textContent,'1. Title unavailable');
   assert.equal(element('musicQueue').children[1].children[0].textContent,'2. Named 00000000001');
 });
 
-test('a later search wins when an earlier response arrives last', async () => {
-  const {sandbox, element} = setup(); sandbox.window.LOFI_YOUTUBE_API_KEY='test';
-  let finishOld;
+test('a later keyless search wins when an earlier response arrives last', async () => {
+  const {sandbox, element} = setup(); let finishOld;
   sandbox.fetch=url=>new URL(url).searchParams.get('q')==='old'
     ? new Promise(resolve=>{finishOld=resolve;})
-    : Promise.resolve({ok:true,json:async()=>({items:[{id:{videoId:'M7lc1UVf-VE'},snippet:{title:'New'}}]})});
+    : Promise.resolve({ok:true,json:async()=>([{type:'video',videoId:'M7lc1UVf-VE',title:'New'}])});
   element('musicSearch').value='old'; element('musicSearchForm').onsubmit({preventDefault(){}});
   element('musicSearch').value='new'; element('musicSearchForm').onsubmit({preventDefault(){}}); await flush();
-  finishOld({ok:true,json:async()=>({items:[{id:{videoId:'dQw4w9WgXcQ'},snippet:{title:'Old'}}]})}); await flush();
+  finishOld({ok:true,json:async()=>([{type:'video',videoId:'dQw4w9WgXcQ',title:'Old'}])}); await flush();
   assert.equal(element('musicSearchResults').children[0].children[0].textContent,'New');
 });
 
-test('search handles missing configuration, quota errors, stale results and title retry', async () => {
-  const {sandbox, element, music} = setup();
+test('service failures give a link fallback and title lookup stops until retried', async () => {
+  const {sandbox, element, music} = setup(); let count=0;
+  sandbox.fetch=async()=>{count++;return {ok:false,status:503};};
   element('musicSearch').value='track'; element('musicSearchForm').onsubmit({preventDefault(){}}); await flush();
-  assert.match(element('musicSearchStatus').textContent,/not configured/);
-  sandbox.window.LOFI_YOUTUBE_API_KEY='test';
-  sandbox.fetch=async()=>({ok:false});
-  element('musicSearchForm').onsubmit({preventDefault(){}}); await flush();
-  assert.match(element('musicSearchStatus').textContent,/quota/);
-  music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ']}); await flush();
+  assert.match(element('musicSearchStatus').textContent,/paste a YouTube link/);
+  element('musicPanel').hidden=false;
+  music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ','M7lc1UVf-VE','jNQXAC9IVRw','kJQP7kiw5Fk']}); await flush();
+  assert.equal(count,3); assert.match(element('musicTitleStatus').textContent,/unavailable/);
   assert.equal(element('musicQueue').children[0].children[0].textContent,'1. Title unavailable');
-  sandbox.fetch=async()=>({ok:true,json:async()=>({items:[{id:'dQw4w9WgXcQ',snippet:{title:'Recovered'}}]})});
+  sandbox.fetch=async url=>{const id=new URL(url).pathname.split('/').at(-1);return {ok:true,json:async()=>({videoId:id,title:'Recovered'})};};
   element('musicRefreshTitles').onclick(); await flush();
   assert.equal(element('musicQueue').children[0].children[0].textContent,'1. Recovered');
   let resolve; sandbox.fetch=()=>new Promise(r=>{resolve=r;});
   element('musicSearchForm').onsubmit({preventDefault(){}}); music.reset();
-  resolve({ok:true,json:async()=>({items:[{id:{videoId:'dQw4w9WgXcQ'},snippet:{title:'Old result'}}]})});
+  resolve({ok:true,json:async()=>([{type:'video',videoId:'dQw4w9WgXcQ',title:'Old result'}])});
   await flush(); assert.equal(element('musicSearchResults').children.length,0);
+});
+
+test('closing the panel pauses lookups and reset discards stale metadata', async () => {
+  const {sandbox, element, music}=setup(); element('musicPanel').hidden=false;
+  const pending=[]; sandbox.fetch=url=>new Promise(resolve=>pending.push({url,resolve}));
+  music.handleRequest({kind:'add',ids:['dQw4w9WgXcQ','M7lc1UVf-VE','jNQXAC9IVRw']});
+  assert.equal(pending.length,2); element('musicClose').onclick();
+  for (const p of pending.slice()) {const id=new URL(p.url).pathname.split('/').at(-1);p.resolve({ok:true,json:async()=>({videoId:id,title:'Named'})});}
+  await flush(); assert.equal(pending.length,2);
+  element('musicToggle').onclick(); assert.equal(pending.length,3); music.reset();
+  pending[2].resolve({ok:true,json:async()=>({videoId:'jNQXAC9IVRw',title:'Stale'})}); await flush();
+  assert.equal(music.snapshot().queue.length,0);
 });
 
 test('host and guest select, play, seek, pause, shuffle and repeat independently while sharing queue edits', async () => {
