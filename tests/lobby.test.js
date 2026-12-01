@@ -1127,3 +1127,39 @@ test('Naruto and Hinata remain valid in the host snapshot for late guests', () =
   assert.equal(messages[0].players.find(p => p.id === 'host').skin, 'naruto');
   assert.equal(messages[0].players.find(p => p.id === 'h').skin, 'hinata');
 });
+
+test('Naruto uses all supplied idle frames in order, even while moving', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    'cce478589e71845a7b2767f091fa4e3b3e3d07ea8fb6c718c03f7b1648e16e42',
+    '35d373a0cdb5f4f5c9542bc6f1676d1dde6d9fb97f97dd54a48e7896c0e5a600',
+    'a323ba2d84015c1a5f160c3b0807d6fc9db1faef19fdc3e43d80b80f725274b3',
+    '86973760891ac5c53ea2300782b2d525e78409bc28338a9b48c5fc1dd74cca3e',
+    '495ecd6f410b9ff12d74e916a8a0ba01a2a043c1e436eedd90655bed332d4355',
+    '5418965bc0024468f78aacbf923c9b3450c2d85bf35a7ad638dd1a948043381b',
+    'c593f0ea3b441848973715c354f351381092e389cd5c94348feeaa0ba7a57941',
+    '6bdb70a562c43ef75241abe1ed4df3e219c8ee777cc4a3461d8b7066479a8195',
+    '3e11a85ade8e913b9a4c881c776c574a7b9c5bbc9859667e08dae9aa4ea399af',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/naruto/idle-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`narutoIdleFrames[${i}].src`), `assets/frames/naruto/idle-${i}.png`);
+  }
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
+  run(`narutoIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'naruto', {time:i * NARUTO_IDLE_FRAME_MS, scale:10});
+    drawPixelSprite(recorder, 'naruto', {time:4 * NARUTO_IDLE_FRAME_MS, moving:true, facing:-1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/naruto/idle-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [64, 3, 123, 248]);
+    assert.deepEqual(Array.from(draws[i].slice(5)), Array.from(draws[0].slice(5)));
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/naruto/idle-4.png');
+  assert.deepEqual(Array.from(draws[10].slice(1)), Array.from(draws[4].slice(1)));
+  assert.deepEqual(Array.from(scales[10]), [1, 1]);
+});

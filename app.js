@@ -138,6 +138,7 @@ const BOY_IDLE_FRAME_MS = 150;
 const GIRL_IDLE_FRAME_MS = 150;
 const MINTWAVE_IDLE_FRAME_MS = 150;
 const STARWAVE_IDLE_FRAME_MS = 150;
+const NARUTO_IDLE_FRAME_MS = 150;
 const BOY_WALK_FRAME_MS = 110;
 const GIRL_WALK_FRAME_MS = 110;
 const MINTWAVE_WALK_FRAME_MS = 110;
@@ -184,6 +185,12 @@ const starwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/starwave/walk-${index}.png`;
   return image;
 });
+// Naruto uses the same idle animation while moving until walk frames arrive.
+const narutoIdleFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/naruto/idle-${index}.png`;
+  return image;
+});
 const characterImages = {
   boy: boyIdleFrames[0],
   girl: girlIdleFrames[0],
@@ -196,7 +203,7 @@ const characterImages = {
 characterImages.mintwave.src = "assets/mintwave.png";
 // Starwave keeps his original still for the picker and while frames load.
 characterImages.starwave.src = "assets/starwave.png";
-// Supplied stills remain in the picker and in the room until animation frames arrive.
+// The original stills remain in the picker and serve as animation fallbacks.
 characterImages.naruto.src = "assets/naruto.png";
 characterImages.hinata.src = "assets/hinata.png";
 // Picker portraits are separate from the in-room sprites.
@@ -240,11 +247,15 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+  } else if (skin === "naruto") {
+    const index = Math.floor(Math.max(0, time) / NARUTO_IDLE_FRAME_MS) % narutoIdleFrames.length;
+    const frame = narutoIdleFrames[index];
+    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
   // Idle faces forward; supplied east-facing walks are mirrored for west.
-  // Still portraits face forward even while moving.
+  // Naruto’s idle and the still portraits face forward even while moving.
   const forwardStill = skin === "naruto" || skin === "hinata" || (skin === "starwave" && image === characterImages.starwave);
   ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
@@ -266,11 +277,17 @@ function drawPixelSprite(ctx, skin, options = {}) {
       ctx.drawImage(image, 61, 0, 137, 256, -67 * pixelScale, 4 * scale - height, 137 * pixelScale, height);
     }
   } else if (skin === "naruto" || skin === "hinata") {
-    // Use the complete supplied artwork on the shared floor until animations arrive.
-    const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS[skin].crop;
     const height = 16.5 * scale;
-    const width = height * cropWidth / cropHeight;
-    ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
+    if (skin === "naruto" && image !== characterImages.naruto) {
+      // Fixed union of the idle frames; preserve the source center and feet.
+      const pixelScale = height / 248;
+      ctx.drawImage(image, 64, 3, 123, 248, -64 * pixelScale, 4 * scale - height, 123 * pixelScale, height);
+    } else {
+      // Hinata's still and Naruto's loading fallback use their original crops.
+      const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS[skin].crop;
+      const width = height * cropWidth / cropHeight;
+      ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
+    }
   } else if (skin === "mintwave") {
     // Shared bounds for all idle and walk frames, centered on the original
     // canvas and matching Rosewave's height and the common foot baseline.
