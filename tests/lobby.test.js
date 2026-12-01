@@ -27,14 +27,15 @@ function loadApp(options = {}) {
   return { sandbox, element, run: code => vm.runInContext(code, sandbox) };
 }
 
-test('the selected rooms and three characters are available', () => {
+test('the selected rooms and four characters are available', () => {
   const {run} = loadApp();
-  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'lofi-night.png', 'lofi-sunset.png', 'mintwave.png']);
-  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave']);
-  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave']]);
+  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'lofi-night.png', 'lofi-sunset.png', 'mintwave.png', 'starwave.png']);
+  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave', 'starwave']);
+  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave'], ['starwave', 'Starwave']]);
   assert.equal(run('characterImages.boy.src'), 'assets/frames/boy/idle-0.png');
   assert.equal(run('characterImages.girl.src'), 'assets/frames/girl/idle-0.png');
   assert.equal(run('characterImages.mintwave.src'), 'assets/mintwave.png');
+  assert.equal(run('characterImages.starwave.src'), 'assets/starwave.png');
   assert.equal(run('roomImages.night.src'), 'assets/lofi-night.png');
   assert.deepEqual(Array.from(run('Object.keys(ENVIRONMENTS)')), ['night', 'sunset']);
   const html = fs.readFileSync('index.html', 'utf8');
@@ -62,7 +63,7 @@ test('character images render and invalid skins fall back to Boy', () => {
   run(`Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 64; image.naturalHeight = 96; });
     const recorder = { save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args), fillText() {} };
     SKINS.forEach(skin => drawPixelSprite(recorder, skin));`);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   assert.equal(run('new Character("p", "P", "cat", 0, 0).skin'), 'boy');
 });
 
@@ -100,7 +101,13 @@ test('character chooser and chat controls remain functional', () => {
   assert.equal(element('skinLabel').textContent, 'MINTWAVE');
   assert.equal(element('previewCanvas')['aria-label'], 'Mintwave avatar preview');
   element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'starwave');
+  assert.equal(element('skinLabel').textContent, 'STARWAVE');
+  assert.equal(element('previewCanvas')['aria-label'], 'Starwave avatar preview');
+  element('nextSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'boy');
+  element('prevSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'starwave');
   element('prevSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'mintwave');
   element('prevSkinBtn').onclick();
@@ -419,7 +426,7 @@ test('larger room characters scale consistently and stay inside the scene', () =
 });
 
 
-test('room sprites share a foot baseline with the Boy taller than the Girl', () => {
+test('room sprites share a foot baseline with Nightwave shorter than both girls and Starwave taller', () => {
   const {run, sandbox} = loadApp();
   const calls = []; sandbox.calls = calls;
   run(`Object.values(characterImages).forEach(image => {
@@ -427,12 +434,19 @@ test('room sprites share a foot baseline with the Boy taller than the Girl', () 
     });
     const recorder = {save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args)};
     drawPixelSprite(recorder, 'boy', {scale: 10});
-    drawPixelSprite(recorder, 'girl', {scale: 10});`);
-  const boy = calls[0], girl = calls[1];
+    drawPixelSprite(recorder, 'girl', {scale: 10});
+    drawPixelSprite(recorder, 'mintwave', {scale: 10});
+    drawPixelSprite(recorder, 'starwave', {scale: 10});`);
+  const [boy, girl, mint, star] = calls;
   assert.deepEqual(Array.from(girl.slice(1, 5)), [44, 2, 154, 250]);
   assert.equal(girl[6] + girl[8], boy[6] + boy[8]);
-  // Even the shortest supplied Boy frame has 220 visible pixels in its crop.
-  assert.ok(boy[8] * 220 / 236 > girl[8]);
+  assert.equal(boy[6] + boy[8], mint[6] + mint[8]);
+  assert.equal(boy[6] + boy[8], star[6] + star[8]);
+  // Account for transparent padding in the shortest and tallest idle frames.
+  assert.ok(boy[8] * 229 / 236 < girl[8] * 238 / 250);
+  assert.ok(boy[8] * 229 / 236 < mint[8] * 249 / 256);
+  assert.ok(star[8] * 247 / 256 > girl[8]);
+  assert.ok(star[8] * 247 / 256 > mint[8]);
   assert.ok(girl[8] > 19 * 11 / 15 * 10); // larger than the previous room size
 });
 
@@ -884,4 +898,118 @@ test('Mintwave can walk in both directions without her hair clipping at the edge
   assert.ok(run('localPlayer.tx') >= run('109 / 256 * 16.5 * characterScale(560)'));
   wrap.onpointerdown({clientX: 900, clientY: 0});
   assert.ok(run('localPlayer.tx') <= 900 - run('109 / 256 * 16.5 * characterScale(560)'));
+});
+
+test('Starwave keeps the exact supplied still for the picker and animation loading fallback', () => {
+  const {run, sandbox, element} = loadApp();
+  const png = fs.readFileSync('assets/starwave.png');
+  assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), 'e47ec831b027b2bcb1a0bc82d6479cd192cc32df18e0f8c76f8ef5feeb74d809');
+  assert.equal(png.readUInt32BE(16), 577); assert.equal(png.readUInt32BE(20), 600); assert.equal(png[25], 6);
+  const calls = [], scales = [], previews = []; sandbox.calls = calls; sandbox.scales = scales; sandbox.previews = previews;
+  element('previewCanvas').width = 192; element('previewCanvas').height = 192;
+  run(`characterImages.starwave.complete = true; characterImages.starwave.naturalWidth = 577; characterImages.starwave.naturalHeight = 600;
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
+    drawPixelSprite(recorder, 'starwave', {time:0, scale:10});
+    drawPixelSprite(recorder, 'starwave', {time:150, moving:true, facing:1, scale:10});
+    drawPixelSprite(recorder, 'starwave', {time:500, moving:true, facing:-1, scale:10});
+    pCtx.drawImage = (...args) => previews.push(args);
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
+    skinIndex = 3; updatePreviewLabel(); renderLoop(300);`);
+  assert.equal(calls.length, 3);
+  for (const call of calls) {
+    assert.equal(call[0].src, 'assets/starwave.png');
+    assert.deepEqual(Array.from(call.slice(1, 5)), [146, 11, 283, 580]);
+    assert.deepEqual(Array.from(call.slice(5)), Array.from(calls[0].slice(5)));
+    assert.ok(Math.abs(call[6] + call[8] - 40) < 1e-9);
+    assert.ok(call[8] > 165); // Taller than Rosewave and Mintwave.
+  }
+  for (const scale of scales) assert.deepEqual(Array.from(scale), [1, 1]);
+  assert.equal(previews.length, 1);
+  assert.equal(previews[0][0].src, 'assets/starwave.png');
+  assert.deepEqual(Array.from(previews[0].slice(1, 5)), [146, 11, 283, 580]);
+});
+
+test('Starwave is preserved for other players and late guests', () => {
+  const {run, sandbox} = loadApp();
+  const first = [], late = []; sandbox.first = first; sandbox.late = late;
+  run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;
+    localPlayer = new Character('host', 'HOST', 'boy', 200, 100);
+    handleHostData({peer:'star', open:true, send:m=>first.push(m)}, {type:'join', name:'STAR', skin:'starwave', x:0.5});
+    handleHostData({peer:'late', open:true, send:m=>late.push(m)}, {type:'join', name:'LATE', skin:'girl', x:0.5});`);
+  assert.equal(run('remotePlayers.star.skin'), 'starwave');
+  assert.equal(late[0].type, 'welcome');
+  assert.equal(late[0].players.find(p => p.id === 'star').skin, 'starwave');
+});
+
+test('Starwave uses all nine supplied idle frames in order', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    '868971090d6321ab8f23652d7f9eae62cf24544d0dc4b4a3c1fb454713442348',
+    '7a31651084d0ad1c810524995f72ef1795f9c7a6beac99ee56f7b7495a29baf9',
+    '031b8b00bb30bac11552783a02efc7a6a9e3b466faeb09b5532cd63c396f13db',
+    'c045d4d27f8bb5c953d5d69d5a3c03c5df25b33d0b6080ac980a2cf9d6f4cee8',
+    '7f7640a3b08f7b4e5029c8f0be577c936b97b691a6370f40996e4b45bb5c7616',
+    'f7d994dd7d06665420f342c5a3bd1a7595fdf1f65ef34b9096a6e57c79c70ad8',
+    '451ef365c1175a7dc87ab3f8f6818c703b2acb445eb0a431e80a5195247ed846',
+    '2c2eba7fa73ebdda03f137dd024f674d40dc99ea65f46f73d4eda82028de027b',
+    'e5f138d44469a9dba6d1b3d1eee611510aeb20a3300b0c5d638dd57e039b2c27',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/starwave/idle-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`starwaveIdleFrames[${i}].src`), `assets/frames/starwave/idle-${i}.png`);
+  }
+  const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
+  run(`starwaveIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'starwave', {time:i * STARWAVE_IDLE_FRAME_MS, scale:10, facing:-1});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(calls[i][0].src, `assets/frames/starwave/idle-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [61, 0, 137, 256]);
+    assert.deepEqual(Array.from(calls[i].slice(5)), Array.from(calls[0].slice(5)));
+    assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
+    assert.ok(calls[i][8] * 247 / 256 > 165); // Taller than the two girl avatars, even on the shortest frame.
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+});
+
+
+test('Starwave uses all nine supplied walking frames and mirrors west', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    '6443e40c5250809a6af7927c8569f6555cbbe0450bcd01597971246cbc2023b2',
+    '7b732ec4b37c9202527638c7a648f34ce697df126ab47bb0832d412049b70afd',
+    'efce1152a1ec9a7a3387e51139cc0db4b38e98d6cd1b00dd5507f08b1126cc3a',
+    '945e92ead187b7086fec1cd685bbaa8241b48d480a0c9b2b69db85634796f0e7',
+    '41e62734fc37a843539abf493ceb0744045cbe87baf7cf1f463b6382a2e4309f',
+    '45ab3cb5e479940fec726701a247d510d8f988023b5415cc05e390ddb1debbdc',
+    '34e1fc0a704ae4601c8cfd0db0bc41cc72be552fb92e3e32b1e8a2ceaa555ab8',
+    '8e4d3b3ca78b97c5cc8196f132ce3fa34e974ba70458b0bceac8c7fa9e1e0394',
+    '8736fe8acd126405cc50759cc701970ec10b9aa6f306d0790541002d3823efda',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/starwave/walk-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`starwaveWalkFrames[${i}].src`), `assets/frames/starwave/walk-${i}.png`);
+  }
+  const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
+  run(`starwaveIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    starwaveWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'starwave', {time:i * STARWAVE_WALK_FRAME_MS, moving:true, facing:1, scale:10});
+    drawPixelSprite(recorder, 'starwave', {time:4 * STARWAVE_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'starwave', {time:0, moving:false, facing:-1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(calls[i][0].src, `assets/frames/starwave/walk-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+    assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
+  }
+  assert.equal(calls[10][0].src, 'assets/frames/starwave/walk-4.png');
+  assert.deepEqual(Array.from(scales[10]), [-1, 1]);
+  assert.equal(calls[11][0].src, 'assets/frames/starwave/idle-0.png');
+  assert.deepEqual(Array.from(scales[11]), [1, 1]);
+  assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
 });

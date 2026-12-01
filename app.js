@@ -120,6 +120,7 @@ const AVATARS = [
   { id: "boy", name: "Nightwave" },
   { id: "girl", name: "Rosewave" },
   { id: "mintwave", name: "Mintwave" },
+  { id: "starwave", name: "Starwave" },
 ];
 const SKINS = AVATARS.map(avatar => avatar.id);
 const EMOTE_NAMES = ["heart", "happy", "sad", "angry"];
@@ -134,9 +135,11 @@ const emoteImages = Object.fromEntries(EMOTE_NAMES.map(name => {
 const BOY_IDLE_FRAME_MS = 150;
 const GIRL_IDLE_FRAME_MS = 150;
 const MINTWAVE_IDLE_FRAME_MS = 150;
+const STARWAVE_IDLE_FRAME_MS = 150;
 const BOY_WALK_FRAME_MS = 110;
 const GIRL_WALK_FRAME_MS = 110;
 const MINTWAVE_WALK_FRAME_MS = 110;
+const STARWAVE_WALK_FRAME_MS = 110;
 const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/boy/idle-${index}.png`;
@@ -168,13 +171,27 @@ const mintwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/mintwave/walk-${index}.png`;
   return image;
 });
+// Starwave keeps a separate still as a loading fallback and picker portrait.
+const starwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/starwave/idle-${index}.png`;
+  return image;
+});
+const starwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/starwave/walk-${index}.png`;
+  return image;
+});
 const characterImages = {
   boy: boyIdleFrames[0],
   girl: girlIdleFrames[0],
   mintwave: new Image(),
+  starwave: new Image(),
 };
 // Mintwave keeps her original still for the picker and while frames load.
 characterImages.mintwave.src = "assets/mintwave.png";
+// Starwave keeps his original still for the picker and while frames load.
+characterImages.starwave.src = "assets/starwave.png";
 // Picker portraits are separate from the in-room sprites.
 const boyPreviewImage = new Image();
 boyPreviewImage.src = "assets/boy-preview.png";
@@ -184,6 +201,7 @@ const PICKER_PORTRAITS = {
   boy: { image: boyPreviewImage, crop: [306, 112, 613, 1080] },
   girl: { image: girlPreviewImage, crop: [272, 13, 692, 1241] },
   mintwave: { image: characterImages.mintwave, crop: [41, 0, 176, 256] },
+  starwave: { image: characterImages.starwave, crop: [146, 11, 283, 580] },
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
@@ -207,17 +225,36 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+  } else if (skin === "starwave") {
+    const frames = moving ? starwaveWalkFrames : starwaveIdleFrames;
+    const frameMs = moving ? STARWAVE_WALK_FRAME_MS : STARWAVE_IDLE_FRAME_MS;
+    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const frame = frames[index];
+    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
   // Idle faces forward; supplied east-facing walks are mirrored for west.
-  ctx.scale(moving ? facing : 1, 1);
+  // Starwave’s fallback portrait faces forward while his walk frame loads.
+  ctx.scale(moving && (skin !== "starwave" || image !== characterImages.starwave) ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
   if (skin === "boy") {
     // Common union of the supplied idle and walk frames, with fixed baseline.
-    const width = 135 * 76 / 236;
+    const height = 15.3 * scale;
+    const width = height * 135 / 236;
     ctx.drawImage(image, 61, 8, 135, 236,
-      -width * scale / 8, -15 * scale, width * scale / 4, 19 * scale);
+      -width / 2, 4 * scale - height, width, height);
+  } else if (skin === "starwave") {
+    // Idle and walk frames share one crop and baseline. The separately sized portrait
+    // is used as a fallback while the animation frames load.
+    const height = 18.4 * scale;
+    if (image === characterImages.starwave) {
+      const width = height * 283 / 580;
+      ctx.drawImage(image, 146, 11, 283, 580, -width / 2, 4 * scale - height, width, height);
+    } else {
+      const pixelScale = height / 256;
+      ctx.drawImage(image, 61, 0, 137, 256, -67 * pixelScale, 4 * scale - height, 137 * pixelScale, height);
+    }
   } else if (skin === "mintwave") {
     // Shared bounds for all idle and walk frames, centered on the original
     // canvas and matching Rosewave's height and the common foot baseline.
@@ -226,7 +263,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
     ctx.drawImage(image, 19, 0, 201, 256, -109 * pixelScale, 4 * scale - height, 201 * pixelScale, height);
   } else {
     // Shared bounds for all idle and walk frames, centered on the original
-    // canvas and anchored at the feet. Girl remains slightly shorter than Boy.
+    // canvas and anchored at the feet.
     const height = 16.5 * scale;
     const pixelScale = height / 250;
     ctx.drawImage(image, 44, 2, 154, 250, -84 * pixelScale, 4 * scale - height, 154 * pixelScale, height);
@@ -1185,7 +1222,7 @@ function drawEnvironment(ctx, width, height) {
 }
 
 function renderLoop(time = 0) {
-  // Picker portraits use supplied images; Mintwave has a separate still portrait.
+  // Picker portraits use supplied images; Mintwave and Starwave use their still portraits.
   if (menuScreen.style.display !== "none") {
     pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
     pCtx.save();
