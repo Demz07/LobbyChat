@@ -697,6 +697,7 @@ async function startHost(mode) {
   const attempt = beginRoomAttempt("create");
   if (!attempt) return;
   isHost = true;
+  window.LofiMusic?.reset();
   roomMode = mode;
   roomId = Math.random().toString(36).substring(2, 6).toUpperCase();
   const hostPeerId = `lofichat-${roomId}-host`;
@@ -796,7 +797,7 @@ function handleHostData(conn, d) {
       }
     });
 
-    conn.send({ type: "welcome", mode: roomMode, environment, players: playersSnapshot });
+    conn.send({ type: "welcome", mode: roomMode, environment, players: playersSnapshot, music: window.LofiMusic?.snapshot() });
     broadcastToGuests(
       {
         type: "player_joined",
@@ -810,6 +811,9 @@ function handleHostData(conn, d) {
     );
 
     if (localStream) callPeer(pid);
+  } else if (d.type === "music_action" && hostConns[pid] === conn && remotePlayers[pid]) {
+    const accepted = window.LofiMusic?.handleRequest(d.action) === true;
+    if (d.action?.kind === "add") conn.send({ type: "music_result", ok: accepted, kind: "add", count: accepted ? d.action.ids.length : 0 });
   } else if (d.type === "move" && remotePlayers[pid]) {
     remotePlayers[pid].tx = fromRoomX(d.tx);
     remotePlayers[pid].ty = floorY(canvas.width, canvas.height);
@@ -840,6 +844,7 @@ document.getElementById("joinBtn").onclick = async () => {
   const attempt = beginRoomAttempt("join", code);
   if (!attempt) return;
   isHost = false;
+  window.LofiMusic?.reset();
   roomId = code;
 
   let peerConfig;
@@ -891,6 +896,7 @@ document.getElementById("joinBtn").onclick = async () => {
         if (!finishRoomAttempt(attempt)) return;
         welcomed = true;
         roomMode = d.mode;
+        window.LofiMusic?.receive(d.music);
         if (!setEnvironment(d.environment)) setEnvironment("night");
         window.history.replaceState({}, "", `?room=${roomId}`);
         enterRoomUI();
@@ -903,6 +909,10 @@ document.getElementById("joinBtn").onclick = async () => {
           remotePlayers[p.id] = ch;
         });
         updateHeaderInfo();
+      } else if (d.type === "music_state" && welcomed) {
+        window.LofiMusic?.receive(d.music);
+      } else if (d.type === "music_result" && welcomed) {
+        window.LofiMusic?.onResult(d);
       } else if (d.type === "environment") {
         setEnvironment(d.environment);
       } else if (d.type === "player_joined") {
@@ -1099,6 +1109,7 @@ function removePeerMedia(peerId) {
 }
 
 function leaveRoom() {
+  window.LofiMusic?.reset();
   Object.keys(voiceMonitors).forEach(removeVoiceMonitor);
   if (voiceAudioContext) { voiceAudioContext.close().catch(() => {}); voiceAudioContext = null; }
   if (pipWin && !pipWin.closed) pipWin.close();
