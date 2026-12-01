@@ -985,7 +985,7 @@ test('Starwave uses all nine supplied idle frames in order', () => {
 });
 
 
-test('Starwave uses all nine supplied walking frames and mirrors west', () => {
+test('Starwave uses all nine supplied right walk frames and the separate left walk', () => {
   const {run, sandbox} = loadApp();
   const hashes = [
     '6443e40c5250809a6af7927c8569f6555cbbe0450bcd01597971246cbc2023b2',
@@ -1007,6 +1007,7 @@ test('Starwave uses all nine supplied walking frames and mirrors west', () => {
   const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
   run(`starwaveIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     starwaveWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    starwaveWalkLeftFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
     for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'starwave', {time:i * STARWAVE_WALK_FRAME_MS, moving:true, facing:1, scale:10});
     drawPixelSprite(recorder, 'starwave', {time:4 * STARWAVE_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
@@ -1017,11 +1018,56 @@ test('Starwave uses all nine supplied walking frames and mirrors west', () => {
     assert.deepEqual(Array.from(scales[i]), [1, 1]);
     assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
   }
-  assert.equal(calls[10][0].src, 'assets/frames/starwave/walk-4.png');
-  assert.deepEqual(Array.from(scales[10]), [-1, 1]);
+  assert.equal(calls[10][0].src, 'assets/frames/starwave/walk-left-4.png');
+  assert.deepEqual(Array.from(scales[10]), [1, 1]);
   assert.equal(calls[11][0].src, 'assets/frames/starwave/idle-0.png');
   assert.deepEqual(Array.from(scales[11]), [1, 1]);
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
+});
+
+test('Starwave uses all supplied left walks unmirrored and falls back to idle', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    '2964e9496218437db1d44fe956182b81f6d5c00647383e4d788958229134d42d',
+    '772eee76080f17a82171052211481a127d21e7533116b733369baaecdf880b66',
+    '4e5caae7fd1e37b48cdab9e440b3f949ab17e31036b96b1cf122ce7264959083',
+    '484daca58b89fbcd12b9c5a3af5cfa98b169a6276b58bbb68aec6c1d0ed0b3e7',
+    'bf9b3e3abf7858165bf90c52b9d4242decdb1954c3cf26c0ce7266e958e59a8b',
+    '469fc71baf297228f02f51f76d02b16c766225c35fcd8a6026617f1ca0683a40',
+    '8270113c05e411435a707c1a918abea887882ccb53c2edfcd55b7f691b2d4e26',
+    '7fc96487fbc7a7e898d51020eb16e8983162109b05938e49c6408638822e3570',
+    'cdff9de8536678360916210f8b44e4ae87a5282875b8de949cce9d9d82663ccb',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/starwave/walk-left-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`starwaveWalkLeftFrames[${i}].src`), `assets/frames/starwave/walk-left-${i}.png`);
+  }
+  const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
+  run(`starwaveIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    starwaveWalkLeftFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    starwaveWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'starwave', {time:i * STARWAVE_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'starwave', {time:4 * STARWAVE_WALK_FRAME_MS, moving:true, facing:1, scale:10});
+    drawPixelSprite(recorder, 'starwave', {time:0, moving:false, facing:-1, scale:10});
+    starwaveWalkLeftFrames[0].complete = false;
+    drawPixelSprite(recorder, 'starwave', {time:0, moving:true, facing:-1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(calls[i][0].src, `assets/frames/starwave/walk-left-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [61, 0, 137, 256]);
+    assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
+    assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+  assert.equal(calls[10][0].src, 'assets/frames/starwave/walk-4.png');
+  assert.equal(calls[11][0].src, 'assets/frames/starwave/idle-0.png');
+  assert.equal(calls[12][0].src, 'assets/frames/starwave/idle-0.png');
+  for (let i = 10; i < 13; i++) {
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+    assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
+  }
 });
 
 test('picker carousel changes selection immediately and slides both portraits before settling', () => {
