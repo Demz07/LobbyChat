@@ -2,7 +2,7 @@
 
 A browser-based pixel lobby for text, emotes, and optional voice chat. Serve this directory using a static server, for example `python3 -m http.server 8000`, then open the site on localhost. Microphone access and some clipboard/Picture-in-Picture features require HTTPS or localhost.
 
-Choose a character and create a 1-on-1 or group lobby, or join with a room code. Share the code or use the copy button to share an invite link. Tap the world to move, use the smile button for emotes, and enable the microphone when you want to talk. The host can change the world using the WORLD selector; everyone in the room sees the selection, including new arrivals. The three AI-generated pixel-art backgrounds are stored locally in `assets/`; if an image cannot load, the lobby uses a procedural fallback.
+Choose a character and create a 1-on-1 or group lobby, or join with a room code. Share the code or use the copy button to share an invite link. Tap the world to move, use the smile button for emotes, and enable the microphone when you want to talk. The host can change the world using the WORLD selector; everyone in the room sees the selection, including new arrivals. The AI-generated character sprites, emote icons, and three pixel-art backgrounds are stored locally in `assets/`; if an image cannot load, the lobby uses a procedural fallback.
 
 The app loads PeerJS and the Silkscreen font from third-party CDNs and uses PeerJS's default signaling service. Peers exchange chat and voice directly through WebRTC; room codes are short and are not authentication. Do not treat a room as private or send sensitive information. The default configuration provides STUN but no TURN relay, so some networks cannot connect; configure a TURN service in `app.js` if needed.
 
