@@ -1108,7 +1108,7 @@ test('Naruto and Hinata keep the supplied stills for picker and room, with a com
       assert.equal(draw[0].src, `assets/${skin}.png`);
       assert.deepEqual(Array.from(draw.slice(1, 5)), crop);
       assert.ok(Math.abs(draw[6] + draw[8] - 40) < 1e-9);
-      assert.ok(Math.abs(draw[8] - (skin === 'naruto' ? 174 : 165)) < 1e-9);
+      assert.ok(Math.abs(draw[8] - (skin === 'naruto' ? 182 : 165)) < 1e-9);
     }
     assert.deepEqual(scales.splice(0).map(scale => Array.from(scale)), [[1, 1], [1, 1]]);
     const preview = previews.pop();
@@ -1275,7 +1275,7 @@ test('Naruto stays slightly taller in idle, both walks and portrait fallback', (
   assert.match(left[0].src, /walk-left-0/);
   assert.equal(fallback[0].src, 'assets/naruto.png');
   for (const draw of [idle, right, left, fallback]) {
-    assert.ok(Math.abs(draw[8] - 174) < 1e-9);
+    assert.ok(Math.abs(draw[8] - 182) < 1e-9);
     assert.ok(Math.abs(draw[6] + draw[8] - 40) < 1e-9);
     assert.ok(draw[8] > hinata[8] && draw[8] < 184);
   }
@@ -1406,4 +1406,38 @@ test('Hinata uses all supplied left-facing walk frames without mirroring and ret
   for (const i of [10, 11, 12]) assert.deepEqual(Array.from(scales[i]), [1, 1]);
   assert.deepEqual(Array.from(calls[10].slice(1)), Array.from(calls[0].slice(1)));
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
+});
+
+test('each player has a separate local idle phase for every avatar without changing walking timing', () => {
+  const {run, sandbox} = loadApp(); const draws = []; sandbox.draws = draws;
+  run(`nextIdlePhase = 0;
+    [boyIdleFrames, girlIdleFrames, mintwaveIdleFrames, starwaveIdleFrames, narutoIdleFrames, hinataIdleFrames,
+      boyWalkFrames].forEach(frames => frames.forEach(image => {
+      image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256;
+    }));
+    ctx.drawImage = (image) => draws.push(image.src);
+    canvas.width = 900; canvas.height = 560;
+    const pairs = SKINS.map(skin => [new Character('a', 'A', skin, 100, 100), new Character('b', 'B', skin, 200, 100)]);
+    pairs.forEach(([a, b]) => { a.draw(ctx, 0); b.draw(ctx, 0); a.draw(ctx, 150); b.draw(ctx, 150); });
+    const [a, b] = pairs[0]; a.tx = a.x + 20; b.tx = b.x + 20; a.draw(ctx, 440); b.draw(ctx, 440);`);
+  for (let i = 0; i < 6; i++) {
+    const [a, b, nextA, nextB] = draws.slice(i * 4, i * 4 + 4);
+    assert.notEqual(a, b, `same idle frame for ${i}`);
+    const number = src => Number(src.match(/idle-(\d+)\.png$/)[1]);
+    assert.equal(number(nextA), (number(a) + 1) % 9);
+    assert.equal(number(nextB), (number(b) + 1) % 9);
+  }
+  assert.match(draws[24], /walk-4\.png$/);
+  assert.equal(draws[24], draws[25]); // Movement timing is unchanged.
+  assert.notEqual(run('pairs[0][0].idlePhase'), run('pairs[0][1].idlePhase'));
+});
+
+test('player idle phases are local and excluded from the room snapshot', () => {
+  const {run, sandbox} = loadApp(); const messages = []; sandbox.messages = messages;
+  run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;
+    localPlayer = new Character('host', 'HOST', 'naruto', 200, 100);
+    handleHostData({peer:'h', open:true, send() {}}, {type:'join', name:'H', skin:'hinata', x:0.5});
+    handleHostData({peer:'late', open:true, send:m=>messages.push(m)}, {type:'join', name:'LATE', skin:'boy', x:0.5});`);
+  assert.ok(messages[0].players.length >= 2);
+  assert.ok(messages[0].players.every(player => !('idlePhase' in player)));
 });

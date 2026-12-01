@@ -250,36 +250,36 @@ const PICKER_PORTRAITS = {
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
-  const { facing = 1, scale = 2.5, time = 0, moving = false } = options;
+  const { facing = 1, scale = 2.5, time = 0, idleTime = time, moving = false } = options;
   let image = characterImages[skin] || characterImages.boy;
   if (skin === "boy") {
     const frames = moving ? boyWalkFrames : boyIdleFrames;
     const frameMs = moving ? BOY_WALK_FRAME_MS : BOY_IDLE_FRAME_MS;
-    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const index = Math.floor(Math.max(0, moving ? time : idleTime) / frameMs) % frames.length;
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   } else if (skin === "girl") {
     const frames = moving ? girlWalkFrames : girlIdleFrames;
     const frameMs = moving ? GIRL_WALK_FRAME_MS : GIRL_IDLE_FRAME_MS;
-    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const index = Math.floor(Math.max(0, moving ? time : idleTime) / frameMs) % frames.length;
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   } else if (skin === "mintwave") {
     const frames = moving ? mintwaveWalkFrames : mintwaveIdleFrames;
     const frameMs = moving ? MINTWAVE_WALK_FRAME_MS : MINTWAVE_IDLE_FRAME_MS;
-    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const index = Math.floor(Math.max(0, moving ? time : idleTime) / frameMs) % frames.length;
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   } else if (skin === "starwave") {
     const frames = moving ? starwaveWalkFrames : starwaveIdleFrames;
     const frameMs = moving ? STARWAVE_WALK_FRAME_MS : STARWAVE_IDLE_FRAME_MS;
-    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const index = Math.floor(Math.max(0, moving ? time : idleTime) / frameMs) % frames.length;
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   } else if (skin === "naruto") {
     // Both walk directions have their own artwork to preserve outfit details.
     // Fall back to idle or the original portrait while frames load.
-    const idleIndex = Math.floor(Math.max(0, time) / NARUTO_IDLE_FRAME_MS) % narutoIdleFrames.length;
+    const idleIndex = Math.floor(Math.max(0, idleTime) / NARUTO_IDLE_FRAME_MS) % narutoIdleFrames.length;
     const idle = narutoIdleFrames[idleIndex];
     if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
     if (moving) {
@@ -289,7 +289,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
   } else if (skin === "hinata") {
-    const idleIndex = Math.floor(Math.max(0, time) / HINATA_IDLE_FRAME_MS) % hinataIdleFrames.length;
+    const idleIndex = Math.floor(Math.max(0, idleTime) / HINATA_IDLE_FRAME_MS) % hinataIdleFrames.length;
     const idle = hinataIdleFrames[idleIndex];
     if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
     // Both walk directions use their own artwork; idle is the loading fallback.
@@ -326,7 +326,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
     }
   } else if (skin === "naruto" || skin === "hinata") {
     // Naruto is slightly taller; preserve the same height in every animation.
-    const height = (skin === "naruto" ? 17.4 : 16.5) * scale;
+    const height = (skin === "naruto" ? 18.2 : 16.5) * scale;
     if (skin === "naruto" && image !== characterImages.naruto) {
       // Fixed union of idle and both walks; preserve center and baseline.
       const pixelScale = height / 253;
@@ -357,6 +357,17 @@ function drawPixelSprite(ctx, skin, options = {}) {
   ctx.restore();
 }
 
+// Animation phases are local visual state, not shared over the network. Start
+// each browser at a random point and spread successive characters across the
+// nine-frame idle cycle so same-skin players don't move in lockstep.
+const IDLE_CYCLE_MS = 9 * 150;
+let nextIdlePhase = Math.floor(Math.random() * IDLE_CYCLE_MS);
+function takeIdlePhase() {
+  const phase = nextIdlePhase;
+  nextIdlePhase = (nextIdlePhase + 4 * 150) % IDLE_CYCLE_MS;
+  return phase;
+}
+
 class Character {
   constructor(id, name, skin, x, y) {
     this.id = id;
@@ -367,6 +378,7 @@ class Character {
     this.tx = x;
     this.ty = y;
     this.facing = 1;
+    this.idlePhase = takeIdlePhase();
     this.bubbleText = "";
     this.bubbleTimer = 0;
     this.emote = null;
@@ -423,6 +435,7 @@ class Character {
       facing: this.facing,
       scale,
       time,
+      idleTime: time + this.idlePhase,
       moving: Math.hypot(this.tx - this.x, this.ty - this.y) > 2,
     });
 
