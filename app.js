@@ -146,7 +146,7 @@ const MINTWAVE_WALK_FRAME_MS = 110;
 const STARWAVE_WALK_FRAME_MS = 110;
 const NARUTO_WALK_FRAME_MS = 110;
 const HINATA_WALK_FRAME_MS = 110;
-// The supplied left-walk GIF uses a 200ms delay for each frame.
+// Keep the existing left-walk pacing for the replacement frames.
 const HINATA_LEFT_WALK_FRAME_MS = 200;
 const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
@@ -237,7 +237,7 @@ const hinataWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
 });
 const hinataWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
-  image.src = `assets/frames/hinata/walk-left-gif-${index}.png`;
+  image.src = `assets/frames/hinata/walk-left-png-${index}.png`;
   return image;
 });
 const characterImages = {
