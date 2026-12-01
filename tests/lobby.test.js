@@ -821,7 +821,7 @@ test('Mintwave uses nine supplied idle frames in order with a fixed crop and bas
     for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'mintwave', {time:i * MINTWAVE_IDLE_FRAME_MS, scale:10, facing:-1});`);
   for (let i = 0; i < 10; i++) {
     assert.equal(calls[i][0].src, `assets/frames/mintwave/idle-${i % 9}.png`);
-    assert.deepEqual(Array.from(calls[i].slice(1,5)), [19, 0, 201, 256]);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [19, 0, 210, 256]);
     assert.deepEqual(Array.from(calls[i].slice(5)), Array.from(calls[0].slice(5)));
     assert.equal(calls[i][6] + calls[i][8], 40);
     assert.equal(calls[i][8], 165);
@@ -842,7 +842,7 @@ test('Mintwave keeps her exact supplied still in the picker and as a loading fal
     menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
     skinIndex = 2; updatePreviewLabel(); renderLoop(300);`);
   assert.equal(calls[0][0].src, 'assets/mintwave.png');
-  assert.deepEqual(Array.from(calls[0].slice(1,5)), [19, 0, 201, 256]);
+  assert.deepEqual(Array.from(calls[0].slice(1,5)), [19, 0, 210, 256]);
   assert.equal(previews.length, 1);
   assert.equal(previews[0][0].src, 'assets/mintwave.png');
   assert.deepEqual(Array.from(previews[0].slice(1,5)), [41, 0, 176, 256]);
@@ -861,7 +861,7 @@ test('Mintwave is preserved for other players when a guest joins and late guests
   assert.equal(run('new Character("p", "PLAYER", "mintwave", 0, 0).skin'), 'mintwave');
 });
 
-test('Mintwave uses the new right-walk frames in order, with a temporary mirrored left walk', () => {
+test('Mintwave uses the right walk frames and a separate unmirrored left walk', () => {
   const {run, sandbox} = loadApp();
   const hashes = [
     '6fffee2f9d583e421bb8be518d88d2a832db0757ecbde0551b555667ccc52652',
@@ -883,23 +883,70 @@ test('Mintwave uses the new right-walk frames in order, with a temporary mirrore
   const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
   run(`mintwaveIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     mintwaveWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    mintwaveWalkLeftFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
     const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
     for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'mintwave', {time:i * MINTWAVE_WALK_FRAME_MS, moving:true, facing:1, scale:10});
     drawPixelSprite(recorder, 'mintwave', {time:4 * MINTWAVE_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
     drawPixelSprite(recorder, 'mintwave', {time:0, moving:false, facing:-1, scale:10});`);
   for (let i = 0; i < 10; i++) {
     assert.equal(calls[i][0].src, `assets/frames/mintwave/walk-right-${i % 9}.png`);
-    assert.deepEqual(Array.from(calls[i].slice(1,5)), [19, 0, 201, 256]);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [19, 0, 210, 256]);
+    assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
+    assert.equal(calls[i][8], 165);
+    assert.equal(calls[i][6] + calls[i][8], 40);
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+  }
+  assert.equal(calls[10][0].src, 'assets/frames/mintwave/walk-left-4.png');
+  assert.deepEqual(Array.from(scales[10]), [1, 1]);
+  assert.equal(calls[11][0].src, 'assets/frames/mintwave/idle-0.png');
+  assert.deepEqual(Array.from(scales[11]), [1, 1]);
+  assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
+});
+
+test('Mintwave uses all nine supplied left-facing frames without mirroring and falls back to idle', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    '48bcfc794231d582bb24aefd0aac79aeed2e91107be4157c24c4c7def6624967',
+    'e1cd3ad2a60a46135c0038c1c45c5070ed163250a90072eeb97e39d09383808c',
+    'bac7201d1b567b548bb52f6243ddd1cb8403d9f04cf94a23cc958805d53b9941',
+    '433553a58e85f77a4a09bc6dc3fef2cbb57cbfdac8a78a5d68be1e575cd9874b',
+    '0c53a1d452fbed7592be48b72a27bc9a74879ed0f39e50a1c0b73fa95585c846',
+    '0492913aaee22cd162c0f2f0c313264a371cfc33e81289d88bae22872d762f43',
+    '157ae0e1a029b9d286596c97e2dd51631578abaf3e4c97b4cc74d1cc0f20aabe',
+    '6168fef69e86cd2fdd836939488138bceccb60df8c5d75acdd9c50e2ffc1f5bc',
+    '233fa0ec2bb57d12707c515fbbd7879adbe5c3251cefe275cff28995e739c3fc',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/mintwave/walk-left-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`mintwaveWalkLeftFrames[${i}].src`), `assets/frames/mintwave/walk-left-${i}.png`);
+  }
+  const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
+  run(`mintwaveIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    mintwaveWalkLeftFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    mintwaveWalkFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => calls.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'mintwave', {time:i * MINTWAVE_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'mintwave', {time:4 * MINTWAVE_WALK_FRAME_MS, moving:true, facing:1, scale:10});
+    drawPixelSprite(recorder, 'mintwave', {time:0, moving:false, facing:-1, scale:10});
+    mintwaveWalkLeftFrames[0].complete = false;
+    drawPixelSprite(recorder, 'mintwave', {time:0, moving:true, facing:-1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(calls[i][0].src, `assets/frames/mintwave/walk-left-${i % 9}.png`);
+    assert.deepEqual(Array.from(calls[i].slice(1,5)), [19, 0, 210, 256]);
     assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
     assert.equal(calls[i][8], 165);
     assert.equal(calls[i][6] + calls[i][8], 40);
     assert.deepEqual(Array.from(scales[i]), [1, 1]);
   }
   assert.equal(calls[10][0].src, 'assets/frames/mintwave/walk-right-4.png');
-  assert.deepEqual(Array.from(scales[10]), [-1, 1]);
   assert.equal(calls[11][0].src, 'assets/frames/mintwave/idle-0.png');
-  assert.deepEqual(Array.from(scales[11]), [1, 1]);
-  assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
+  assert.equal(calls[12][0].src, 'assets/frames/mintwave/idle-0.png');
+  for (let i = 10; i < 13; i++) {
+    assert.deepEqual(Array.from(scales[i]), [1, 1]);
+    assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
+  }
 });
 
 test('Mintwave can walk in both directions without her hair clipping at the edges', () => {

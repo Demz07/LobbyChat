@@ -172,10 +172,15 @@ const mintwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/mintwave/idle-${index}.png`;
   return image;
 });
-// The supplied right-facing walk is mirrored only until left-facing frames arrive.
+// Mintwave uses separate supplied frames for both walking directions.
 const mintwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/mintwave/walk-right-${index}.png`;
+  return image;
+});
+const mintwaveWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/mintwave/walk-left-${index}.png`;
   return image;
 });
 // Starwave keeps a separate still as a loading fallback and picker portrait.
@@ -272,11 +277,15 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   } else if (skin === "mintwave") {
-    const frames = moving ? mintwaveWalkFrames : mintwaveIdleFrames;
-    const frameMs = moving ? MINTWAVE_WALK_FRAME_MS : MINTWAVE_IDLE_FRAME_MS;
-    const index = Math.floor(Math.max(0, moving ? time : idleTime) / frameMs) % frames.length;
-    const frame = frames[index];
-    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+    const idleIndex = Math.floor(Math.max(0, idleTime) / MINTWAVE_IDLE_FRAME_MS) % mintwaveIdleFrames.length;
+    const idle = mintwaveIdleFrames[idleIndex];
+    if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
+    if (moving) {
+      const frames = facing < 0 ? mintwaveWalkLeftFrames : mintwaveWalkFrames;
+      const index = Math.floor(Math.max(0, time) / MINTWAVE_WALK_FRAME_MS) % frames.length;
+      const frame = frames[index];
+      if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+    }
   } else if (skin === "starwave") {
     const idleIndex = Math.floor(Math.max(0, idleTime) / STARWAVE_IDLE_FRAME_MS) % starwaveIdleFrames.length;
     const idle = starwaveIdleFrames[idleIndex];
@@ -313,9 +322,9 @@ function drawPixelSprite(ctx, skin, options = {}) {
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
-  // Starwave, Naruto and Hinata use supplied directional walks as-is;
-  // the other characters mirror their east-facing walks.
-  const forwardStill = skin === "starwave" || skin === "naruto" || skin === "hinata";
+  // Mintwave, Starwave, Naruto and Hinata use separate directional walks.
+  // Nightwave and Rosewave mirror their east-facing walks.
+  const forwardStill = skin === "mintwave" || skin === "starwave" || skin === "naruto" || skin === "hinata";
   ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
   if (skin === "boy") {
@@ -353,11 +362,11 @@ function drawPixelSprite(ctx, skin, options = {}) {
       ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
     }
   } else if (skin === "mintwave") {
-    // Shared bounds for all idle and walk frames, centered on the original
-    // canvas and matching Rosewave's height and the common foot baseline.
+    // The union of idle and both walks includes the left-facing hair.
+    // Keep the original canvas center, height and common foot baseline.
     const height = 16.5 * scale;
     const pixelScale = height / 256;
-    ctx.drawImage(image, 19, 0, 201, 256, -109 * pixelScale, 4 * scale - height, 201 * pixelScale, height);
+    ctx.drawImage(image, 19, 0, 210, 256, -109 * pixelScale, 4 * scale - height, 210 * pixelScale, height);
   } else {
     // Shared bounds for all idle and walk frames, centered on the original
     // canvas and anchored at the feet.
