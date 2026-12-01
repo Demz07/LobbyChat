@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=musicmobile1" />
+    <link rel="stylesheet" href="style.css?v=vinyl1" />
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="app.js?v=hinatasmooth1" defer></script>
-    <script src="music.js?v=musicmobile1" defer></script>
+    <script src="music.js?v=vinyl1" defer></script>
   </head>
   <body>
     <section id="orientationPrompt" class="orientation-prompt" role="dialog" aria-modal="true" aria-labelledby="orientationTitle" aria-describedby="orientationHelp" tabindex="-1" hidden>
@@ -142,10 +142,15 @@
       </div>
     </div>
     <section id="musicPanel" class="music-panel" aria-label="Room music player" hidden>
-      <div id="musicDragHandle" class="music-head" tabindex="0" role="group" title="Drag to move" aria-label="Move room music window: drag here or use arrow keys"><strong><span class="music-drag-grip" aria-hidden="true">⋮⋮</span> <span class="music-title-full">♫ ROOM MUSIC</span><span class="music-title-short">♫ MUSIC</span></strong><div><button id="musicCompact" type="button" class="btn-pixel" aria-label="Minimize music controls" aria-controls="musicControls" aria-expanded="true" title="Minimize controls">−</button><button id="musicHide" type="button" class="btn-pixel" aria-label="Hide music player to a tab and pause playback" title="Hide to tab and pause">▾</button><button id="musicClose" type="button" class="btn-pixel" aria-label="Close music player and stop listening" title="Close and stop listening">×</button></div></div>
+      <div id="musicDragHandle" class="music-head" tabindex="0" role="group" title="Drag to move" aria-label="Move room music window: drag here or use arrow keys"><strong><span class="music-drag-grip" aria-hidden="true">⋮⋮</span> <span class="music-title-full">♫ ROOM MUSIC</span><span class="music-title-short">♫ MUSIC</span></strong><div><button id="musicCompact" type="button" class="btn-pixel" aria-label="Minimize music controls" aria-controls="musicControls" aria-expanded="true" title="Minimize controls">−</button><button id="musicHide" type="button" class="btn-pixel" aria-label="Hide music panel to a tab" title="Hide to tab">▾</button><button id="musicClose" type="button" class="btn-pixel" aria-label="Close music player and stop listening" title="Close and stop listening">×</button></div></div>
       <div class="music-layout">
         <div class="music-video-column">
-          <div id="musicPlayer" class="music-video"></div>
+          <div class="music-vinyl-stage" aria-label="Now playing artwork">
+            <div id="musicRecord" class="music-record" aria-hidden="true"><div class="music-record-label"><span>♫</span><img id="musicArtwork" alt="" referrerpolicy="no-referrer" hidden /><i></i></div></div>
+            <span class="music-tonearm" aria-hidden="true"></span>
+          </div>
+          <div id="musicVinylTitle" class="music-vinyl-title">NO SONG YET</div>
+          <button id="musicMiniPlay" type="button" class="btn-pixel music-mini-play" disabled>▶ PLAY</button>
           <button id="musicListen" type="button" class="btn-pixel music-listen">▶ LISTEN ON THIS DEVICE</button>
           <p id="musicStatus" class="music-status" role="status" aria-live="polite">Each person should tap LISTEN here to hear YouTube directly.</p>
           <p class="music-audio-tip">For clear music, use headphones or turn MIC OFF to avoid speaker echo and phone call audio mode.</p>
@@ -167,7 +172,9 @@
         </div>
       </div>
     </section>
-    <button id="musicRestore" type="button" class="btn-pixel music-restore" aria-label="Open music player; playback is paused" aria-controls="musicPanel" aria-expanded="false" hidden>♫ MUSIC · PAUSED</button>
+    <button id="musicRestore" type="button" class="btn-pixel music-restore" aria-label="Open music player" aria-controls="musicPanel" aria-expanded="false" hidden>♫ MUSIC</button>
+    <!-- YouTube playback engine is off-screen; artwork above is not the video. -->
+    <div id="musicEngine" class="music-engine" aria-hidden="true"><div id="musicPlayer"></div></div>
     <div id="audio-container"></div>
     <video id="fallbackPipVideo" autoplay muted playsinline></video>
   </body>

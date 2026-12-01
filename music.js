@@ -32,6 +32,8 @@
   let drag = null;
   let panelPosition = null;
   let openedOnce = false;
+  let tucked = false;
+  let artworkId = null;
   let searchGeneration = 0;
   let metadataGeneration = 0;
   const titleCache = new Map();
@@ -137,7 +139,7 @@
     }
   }
 
-  // Keep the header, 200px YouTube player and listen button reachable while allowing the
+  // Keep the header, artwork and compact play button reachable while allowing the
   // rest of the panel to scroll if it is dragged towards the bottom edge.
   function viewportBounds() {
     const v = window.visualViewport;
@@ -149,7 +151,7 @@
     const bounds = viewportBounds();
     const rect = panel.getBoundingClientRect();
     const headHeight = dragHandle.getBoundingClientRect().height;
-    const minHeight = Math.min(bounds.height, headHeight + 260);
+    const minHeight = Math.min(bounds.height, headHeight + 245);
     const x = Math.max(bounds.left, Math.min(left, bounds.left + Math.max(0, bounds.width - rect.width)));
     const y = Math.max(bounds.top, Math.min(top, bounds.top + Math.max(0, bounds.height - minHeight)));
     panelPosition = {left: x, top: y};
@@ -197,6 +199,7 @@
   }
   state = freshState();
   const inRoom = () => !!localPlayer;
+  const playerAvailable = () => !panel.hidden || tucked;
   const text = value => { status.textContent = value; };
   const updateAudioSession = () => { if (typeof updateRoomAudioSession === 'function') updateRoomAudioSession(); };
   function positionNow() {
@@ -386,13 +389,13 @@
     if (micActive === active) return;
     micActive = active;
     if (active) {
-      resumeAfterMic = state.playing && listening && !panel.hidden;
+      resumeAfterMic = state.playing && listening && playerAvailable();
       if (state.playing) { freezePosition(); state.playing = false; }
       // Pause even while a playlist is being cued, and reject iframe play events.
       if (player) { try { player.pauseVideo(); } catch (_) {} }
       text('Music paused on this device while your mic is on.');
     } else {
-      const resume = resumeAfterMic && listening && !panel.hidden && !!track();
+      const resume = resumeAfterMic && listening && playerAvailable() && !!track();
       resumeAfterMic = false;
       if (resume) {
         state.playing = true; state.updatedAt = Date.now();
@@ -416,7 +419,7 @@
     $('musicSearchResults').replaceChildren(); $('musicSearch').value = '';
     $('musicSearchStatus').textContent = '';
     $('musicTitleStatus').textContent = '';
-    panel.hidden = true; restore.hidden = true; openedOnce = false; panel.classList.remove('compact', 'dragging'); drag = null; panelPosition = null;
+    panel.hidden = true; restore.hidden = true; tucked = false; openedOnce = false; panel.classList.remove('compact', 'dragging'); drag = null; panelPosition = null;
     panel.style.left = ''; panel.style.top = ''; panel.style.right = ''; panel.style.bottom = ''; panel.style.maxHeight = '';
     toggle.setAttribute('aria-expanded', 'false');
     setCompact(false);
@@ -425,6 +428,20 @@
   function render() {
     const current = track();
     const needsListening = !!current && !listening;
+    const artwork = $('musicArtwork');
+    if ((current?.id || null) !== artworkId) {
+      artworkId = current?.id || null; artwork.hidden = true;
+      if (artworkId) artwork.src = `https://i.ytimg.com/vi/${artworkId}/mqdefault.jpg`;
+      else artwork.removeAttribute('src');
+    }
+    $('musicVinylTitle').textContent = current ? titleFor(current) : 'NO SONG YET';
+    if (state.playing && !micActive) $('musicRecord').classList.add('playing');
+    else $('musicRecord').classList.remove('playing');
+    $('musicMiniPlay').disabled = !current || micActive;
+    $('musicMiniPlay').textContent = micActive ? 'MIC ON · PAUSED' : state.playing ? '❚❚ PAUSE' : '▶ PLAY';
+    $('musicMiniPlay').setAttribute('aria-label', micActive ? 'Music paused while microphone is on' : state.playing ? 'Pause music on this device' : 'Play music on this device');
+    restore.textContent = state.playing && !micActive ? '♫ MUSIC · PLAYING' : '♫ MUSIC · PAUSED';
+    restore.setAttribute('aria-label', state.playing && !micActive ? 'Open music panel; music is playing' : 'Open music panel; music is paused');
     toggle.textContent = needsListening ? '♪ LISTEN' : '♪ MUSIC';
     toggle.setAttribute('aria-label', needsListening ? 'Open music to listen on this device' : 'Open room music player');
     if (needsListening) toggle.classList.add('music-needs-listen');
@@ -484,12 +501,12 @@
       try {
         new window.YT.Player('musicPlayer', {
           width: '200', height: '200',
-          playerVars: {playsinline: 1, controls: 1, origin: window.location.origin, rel: 0},
+          playerVars: {playsinline: 1, controls: 0, origin: window.location.origin, rel: 0},
           events: {
-            onReady: e => { if (settled) return; settled = true; clearTimeout(timeout); player = e.target; player.setVolume(Number($('musicVolume').value)); resolve(player); syncPlayer(true); },
+            onReady: e => { if (settled) return; settled = true; clearTimeout(timeout); player = e.target; player.getIframe?.()?.setAttribute('tabindex', '-1'); player.setVolume(Number($('musicVolume').value)); resolve(player); syncPlayer(true); },
             onStateChange: onPlayerState,
             onError: onPlayerError,
-            onAutoplayBlocked: () => { state.playing = false; render(); text('Autoplay was blocked. Tap PLAY or use the YouTube player.'); },
+            onAutoplayBlocked: () => { state.playing = false; render(); text('Autoplay was blocked. Open music and tap PLAY to retry.'); },
           },
         });
       } catch (error) { clearTimeout(timeout); settled = true; reject(error); }
@@ -521,7 +538,7 @@
     }
     reportDuration();
     // Native YouTube controls must not bypass the microphone safety pause.
-    if (event.data === 1 && (micActive || panel.hidden)) {
+    if (event.data === 1 && (micActive || (panel.hidden && (!tucked || !listening || !state.playing)))) {
       try { event.target.pauseVideo(); } catch (_) {}
       if (micActive) text('Music is paused while your mic is on. Turn MIC OFF to listen.');
       return;
@@ -538,6 +555,7 @@
   }
   function onPlayerError(event) {
     if (importing) { finishImport(null, 'Could not load this playlist. It may be private or unavailable.'); return; }
+    freezePosition(); state.playing = false; resumeAfterMic = false; render();
     text(`YouTube could not play this video (error ${Number(event.data) || 'unknown'}). Try another song or skip it.`);
   }
   function syncPlayer(forceSeek = false) {
@@ -548,14 +566,14 @@
       const position = forceSeek ? state.position : positionNow();
       if (loadedKey !== item.key) {
         loadedKey = item.key; currentTitle = '';
-        if (listening && !panel.hidden && !micActive && state.playing) player.loadVideoById({videoId: item.id, startSeconds: position});
+        if (listening && playerAvailable() && !micActive && state.playing) player.loadVideoById({videoId: item.id, startSeconds: position});
         else player.cueVideoById({videoId: item.id, startSeconds: position});
         render();
       } else {
         if (forceSeek && typeof player.seekTo === 'function') player.seekTo(position, true);
         const playerState = player.getPlayerState();
-        if (listening && !panel.hidden && !micActive && state.playing && playerState !== 1 && playerState !== 3) player.playVideo();
-        else if ((!listening || panel.hidden || micActive || !state.playing) && playerState === 1) player.pauseVideo();
+        if (listening && playerAvailable() && !micActive && state.playing && playerState !== 1 && playerState !== 3) player.playVideo();
+        else if ((!listening || !playerAvailable() || micActive || !state.playing) && playerState === 1) player.pauseVideo();
       }
       reportDuration();
     } catch (_) { text('YouTube player is unavailable. Try reopening the music player.'); }
@@ -598,7 +616,7 @@
       openedOnce = true;
       if (window.matchMedia?.('(max-width: 520px), (pointer: coarse)').matches) setCompact(true);
     }
-    restore.hidden = true;
+    restore.hidden = true; tucked = false;
     panel.hidden = false; toggle.setAttribute('aria-expanded', 'true'); keepPanelInView(); render(); lookupQueueTitles();
     ensurePlayer().catch(() => text('Could not load YouTube. Check your connection and reopen the player.'));
   }
@@ -607,17 +625,15 @@
   $('musicHide').onclick = () => {
     if (panel.hidden) return;
     if (importing) finishImport(null, 'Playlist import canceled.');
-    freezePosition(); state.playing = false; resumeAfterMic = false; listening = false;
-    if (player) { try { player.pauseVideo(); } catch (_) {} }
-    updateAudioSession(); panel.hidden = true; drag = null; panel.classList.remove('dragging');
+    tucked = true; panel.hidden = true; drag = null; panel.classList.remove('dragging');
     restore.hidden = false; toggle.setAttribute('aria-expanded', 'false');
-    text('Music paused while hidden. Open the tab and tap PLAY to resume.');
+    text(state.playing ? 'Music continues locally while the panel is tucked away.' : 'Music is paused on this device.');
     render(); restore.focus?.();
   };
   $('musicClose').onclick = () => {
     if (importing) finishImport(null, 'Playlist import canceled.');
     freezePosition(); state.playing = false; resumeAfterMic = false;
-    listening = false; updateAudioSession(); panel.hidden = true; restore.hidden = true; drag = null; panel.classList.remove('dragging'); toggle.setAttribute('aria-expanded', 'false');
+    listening = false; updateAudioSession(); panel.hidden = true; tucked = false; restore.hidden = true; drag = null; panel.classList.remove('dragging'); toggle.setAttribute('aria-expanded', 'false');
     text('Tap LISTEN ON THIS DEVICE to hear YouTube directly.');
     if (player) { try { player.pauseVideo(); } catch (_) {} }
     render();
@@ -628,8 +644,8 @@
   };
   $('musicListen').onclick = () => {
     if (!localAction({kind: 'play'})) return;
-    if (!player) ensurePlayer().then(() => { if (!panel.hidden) syncPlayer(); }).catch(() => { listening = false; state.playing = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
-    text('Playing on this device. If audio does not start, press play in the YouTube player.');
+    if (!player) ensurePlayer().then(() => { if (playerAvailable()) syncPlayer(); }).catch(() => { listening = false; state.playing = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
+    text('Playing on this device. If audio does not start, tap PLAY again.');
   };
   $('musicSearchForm').onsubmit = event => {
     event.preventDefault();
@@ -647,10 +663,18 @@
     else if (state.queue.length >= MAX_QUEUE) text('The room queue is full (200 songs).');
     else if (request({kind: 'add', ids: [link.id]})) { input.value = ''; text(isHost ? 'Song added to the room queue.' : 'Song requested; waiting for the host.'); }
   };
-  $('musicPlay').onclick = () => {
+  $('musicArtwork').onload = () => {
+    const art = $('musicArtwork');
+    if (artworkId && (!art.currentSrc || art.currentSrc === art.src)) art.hidden = false;
+  };
+  $('musicArtwork').onerror = () => { $('musicArtwork').hidden = true; };
+  const togglePlayback = () => {
     if (!localAction({kind: state.playing ? 'pause' : 'play'})) return;
+    text(state.playing ? 'Playing on this device. If audio does not start, tap PLAY again.' : 'Music paused on this device.');
     if (!player) ensurePlayer().catch(() => { listening = false; state.playing = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
   };
+  $('musicPlay').onclick = togglePlayback;
+  $('musicMiniPlay').onclick = togglePlayback;
   $('musicPrev').onclick = () => localAction({kind: 'previous'});
   $('musicNext').onclick = () => localAction({kind: 'next'});
   $('musicShuffle').onclick = () => localAction({kind: 'shuffle', value: !state.shuffle});
@@ -662,6 +686,6 @@
   render();
   setInterval(() => {
     if (!inRoom()) return;
-    if (!panel.hidden) { render(); syncPlayer(); }
+    if (playerAvailable()) { render(); syncPlayer(); }
   }, 2000);
 })();
