@@ -114,7 +114,14 @@ async function getPeerConfig() {
 // ==========================================
 // 2. CHARACTERS
 // ==========================================
-const SKINS = ["boy", "girl"];
+// Display names are separate from the stable IDs exchanged between peers.
+// Add future avatar choices here without changing existing room IDs.
+const AVATARS = [
+  { id: "boy", name: "Nightwave" },
+  { id: "girl", name: "Rosewave" },
+  { id: "mintwave", name: "Mintwave" },
+];
+const SKINS = AVATARS.map(avatar => avatar.id);
 const EMOTE_NAMES = ["heart", "happy", "sad", "angry"];
 const EMOTE_DURATION_MS = 2400;
 const emoteImages = Object.fromEntries(EMOTE_NAMES.map(name => {
@@ -126,8 +133,10 @@ const emoteImages = Object.fromEntries(EMOTE_NAMES.map(name => {
 // crop and baseline across idle and walk, preserving every original frame.
 const BOY_IDLE_FRAME_MS = 150;
 const GIRL_IDLE_FRAME_MS = 150;
+const MINTWAVE_IDLE_FRAME_MS = 150;
 const BOY_WALK_FRAME_MS = 110;
 const GIRL_WALK_FRAME_MS = 110;
+const MINTWAVE_WALK_FRAME_MS = 110;
 const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/boy/idle-${index}.png`;
@@ -148,10 +157,24 @@ const girlWalkFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/girl/walk-${index}.png`;
   return image;
 });
+// Mintwave keeps a separate still as a loading fallback and picker portrait.
+const mintwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/mintwave/idle-${index}.png`;
+  return image;
+});
+const mintwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/mintwave/walk-${index}.png`;
+  return image;
+});
 const characterImages = {
   boy: boyIdleFrames[0],
   girl: girlIdleFrames[0],
+  mintwave: new Image(),
 };
+// Mintwave keeps her original still for the picker and while frames load.
+characterImages.mintwave.src = "assets/mintwave.png";
 // Picker portraits are separate from the in-room sprites.
 const boyPreviewImage = new Image();
 boyPreviewImage.src = "assets/boy-preview.png";
@@ -160,6 +183,7 @@ girlPreviewImage.src = "assets/girl-preview.png";
 const PICKER_PORTRAITS = {
   boy: { image: boyPreviewImage, crop: [306, 112, 613, 1080] },
   girl: { image: girlPreviewImage, crop: [272, 13, 692, 1241] },
+  mintwave: { image: characterImages.mintwave, crop: [41, 0, 176, 256] },
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
@@ -177,10 +201,16 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+  } else if (skin === "mintwave") {
+    const frames = moving ? mintwaveWalkFrames : mintwaveIdleFrames;
+    const frameMs = moving ? MINTWAVE_WALK_FRAME_MS : MINTWAVE_IDLE_FRAME_MS;
+    const index = Math.floor(Math.max(0, time) / frameMs) % frames.length;
+    const frame = frames[index];
+    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
-  // Idle faces forward; the supplied east-facing walk is mirrored for west.
+  // Idle faces forward; supplied east-facing walks are mirrored for west.
   ctx.scale(moving ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
   if (skin === "boy") {
@@ -188,6 +218,12 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const width = 135 * 76 / 236;
     ctx.drawImage(image, 61, 8, 135, 236,
       -width * scale / 8, -15 * scale, width * scale / 4, 19 * scale);
+  } else if (skin === "mintwave") {
+    // Shared bounds for all idle and walk frames, centered on the original
+    // canvas and matching Rosewave's height and the common foot baseline.
+    const height = 16.5 * scale;
+    const pixelScale = height / 256;
+    ctx.drawImage(image, 19, 0, 201, 256, -109 * pixelScale, 4 * scale - height, 201 * pixelScale, height);
   } else {
     // Shared bounds for all idle and walk frames, centered on the original
     // canvas and anchored at the feet. Girl remains slightly shorter than Boy.
@@ -353,8 +389,10 @@ const joinCodeInput = document.getElementById("joinCodeInput");
 const menuStatus = document.getElementById("menuStatus");
 
 function updatePreviewLabel() {
-  selectedSkin = SKINS[skinIndex];
-  skinLabel.textContent = selectedSkin.toUpperCase();
+  const avatar = AVATARS[skinIndex];
+  selectedSkin = avatar.id;
+  skinLabel.textContent = avatar.name.toUpperCase();
+  previewCanvas.setAttribute("aria-label", `${avatar.name} avatar preview`);
 }
 updatePreviewLabel();
 
@@ -962,7 +1000,9 @@ wrap.addEventListener("pointerdown", (e) => {
   unlockMobileAudio();
   if (!localPlayer) return;
   const rect = canvas.getBoundingClientRect();
-  const margin = Math.min(canvas.width / 2, Math.max(24, 6 * characterScale(canvas.height) + 2));
+  // Mintwave's long hair extends farther during her walking cycle.
+  const halfWidth = localPlayer.skin === "mintwave" ? 7.1 : 6;
+  const margin = Math.min(canvas.width / 2, Math.max(24, halfWidth * characterScale(canvas.height) + 2));
   const x = Math.round(Math.max(margin, Math.min(canvas.width - margin, e.clientX - rect.left)));
   const y = Math.round(floorY(canvas.width, canvas.height));
 
@@ -1145,7 +1185,7 @@ function drawEnvironment(ctx, width, height) {
 }
 
 function renderLoop(time = 0) {
-  // Picker portraits use the supplied images; room sprites remain separate.
+  // Picker portraits use supplied images; Mintwave has a separate still portrait.
   if (menuScreen.style.display !== "none") {
     pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
     pCtx.save();
@@ -1154,7 +1194,7 @@ function renderLoop(time = 0) {
     const portrait = PICKER_PORTRAITS[selectedSkin];
     const image = portrait && portrait.image;
     if (image && image.complete && image.naturalWidth && image.naturalHeight) {
-      // Crop transparent margins and give both portraits the same height.
+      // Crop transparent margins and give all portraits the same height.
       const [x, y, cropWidth, cropHeight] = portrait.crop;
       const width = 82 * cropWidth / cropHeight;
       pCtx.drawImage(image, x, y, cropWidth, cropHeight,
