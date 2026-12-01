@@ -204,7 +204,7 @@ const narutoWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/naruto/walk-left-${index}.png`;
   return image;
 });
-// Hinata uses the front-facing idle until her left-facing walk is available.
+// Hinata has separate idle, right-facing and left-facing artwork.
 const hinataIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/hinata/idle-${index}.png`;
@@ -213,6 +213,11 @@ const hinataIdleFrames = Array.from({ length: 9 }, (_, index) => {
 const hinataWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/hinata/walk-right-${index}.png`;
+  return image;
+});
+const hinataWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/hinata/walk-left-${index}.png`;
   return image;
 });
 const characterImages = {
@@ -287,11 +292,11 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const idleIndex = Math.floor(Math.max(0, time) / HINATA_IDLE_FRAME_MS) % hinataIdleFrames.length;
     const idle = hinataIdleFrames[idleIndex];
     if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
-    // Do not mirror the outfit: use idle while walking left until those
-    // separately supplied frames arrive. Idle is also the loading fallback.
-    if (moving && facing > 0) {
-      const index = Math.floor(Math.max(0, time) / HINATA_WALK_FRAME_MS) % hinataWalkRightFrames.length;
-      const frame = hinataWalkRightFrames[index];
+    // Both walk directions use their own artwork; idle is the loading fallback.
+    if (moving) {
+      const frames = facing < 0 ? hinataWalkLeftFrames : hinataWalkRightFrames;
+      const index = Math.floor(Math.max(0, time) / HINATA_WALK_FRAME_MS) % frames.length;
+      const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
   }
@@ -327,9 +332,9 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const pixelScale = height / 253;
       ctx.drawImage(image, 64, 0, 126, 253, -64 * pixelScale, 4 * scale - height, 126 * pixelScale, height);
     } else if (skin === "hinata" && image !== characterImages.hinata) {
-      // One crop across idle and right walk keeps her centered and on the floor.
+      // One crop across idle and both walks keeps her centered and on the floor.
       const pixelScale = height / 248;
-      ctx.drawImage(image, 51, 5, 145, 248, -77 * pixelScale, 4 * scale - height, 145 * pixelScale, height);
+      ctx.drawImage(image, 51, 5, 151, 248, -77 * pixelScale, 4 * scale - height, 151 * pixelScale, height);
     } else {
       // The supplied stills are kept as loading fallbacks.
       const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS[skin].crop;
