@@ -1,5 +1,5 @@
 // Room music uses YouTube's official embedded player on each device. Only the
-// queue and playback commands travel over PeerJS; audio is never relayed by us.
+// queue edits travel over PeerJS; playback and audio stay on each device.
 (() => {
   'use strict';
   const MAX_QUEUE = 200;
@@ -14,17 +14,17 @@
   const queueEl = $('musicQueue');
   let state;
   let serial = 0;
-  // The host owns the shuffle bag and history, so each song is visited once
-  // per cycle and every listener follows the same order.
+  // Shuffle and playback are local; only the host-managed queue is shared.
   let shuffleBag = [];
   let shuffleHistory = [];
   let player = null;
   let playerPromise = null;
   let apiPromise = null;
   let listening = false;
+  let micActive = false;
+  let resumeAfterMic = false;
   let loadedKey = null;
   let importing = null;
-  let lastDurationReport = 0;
   let currentTitle = '';
   let queueSignature = '';
 
@@ -36,13 +36,18 @@
   const text = value => { status.textContent = value; };
   const updateAudioSession = () => { if (typeof updateRoomAudioSession === 'function') updateRoomAudioSession(); };
   function positionNow() {
-    const elapsed = state.playing ? Math.max(0, (Date.now() - state.updatedAt) / 1000) : 0;
-    return Math.min(state.duration || MAX_DURATION, Math.max(0, state.position + elapsed));
+    // The actual player is the clock: do not advance through buffering or ads.
+    if (player && loadedKey === state.current && !importing) {
+      try {
+        const time = Number(player.getCurrentTime());
+        if (Number.isFinite(time) && time >= 0) return Math.min(state.duration || MAX_DURATION, time);
+      } catch (_) {}
+    }
+    return Math.min(state.duration || MAX_DURATION, Math.max(0, state.position));
   }
   function snapshot() {
-    return { queue: state.queue.map(({key, id}) => ({key, id})), current: state.current,
-      playing: state.playing, position: positionNow(), duration: state.duration,
-      shuffle: state.shuffle, repeat: state.repeat, revision: state.revision };
+    // Never send playback choices or position to other devices.
+    return {queue: state.queue.map(({key, id}) => ({key, id})), revision: state.revision};
   }
   function track() { return state.queue.find(item => item.key === state.current) || null; }
   function asTime(seconds) {
@@ -110,68 +115,47 @@
     setCurrent(state.queue[Math.max(0, target)].key);
   }
 
-  function changed(forceSeek = false) {
-    state.revision++;
-    render();
-    syncPlayer(forceSeek);
-    broadcastToGuests({type: 'music_state', music: snapshot()});
+  // Reconcile queue edits without replacing this device's playback state.
+  function replaceQueue(queue, revision) {
+    const previous = state.queue;
+    const oldKeys = new Set(previous.map(item => item.key));
+    const oldIndex = previous.findIndex(item => item.key === state.current);
+    state.queue = queue.map(({key, id}) => ({key, id}));
+    state.revision = revision;
+    const keys = new Set(state.queue.map(item => item.key));
+    shuffleBag = shuffleBag.filter(key => keys.has(key));
+    shuffleHistory = shuffleHistory.filter(key => keys.has(key));
+    if (!state.queue.length) {
+      state.current = null; state.position = 0; state.duration = 0; state.playing = false;
+      resumeAfterMic = false; shuffleBag = []; shuffleHistory = [];
+    } else if (!keys.has(state.current)) {
+      setCurrent(state.queue[Math.min(Math.max(oldIndex, 0), state.queue.length - 1)].key);
+      shuffleBag = shuffleBag.filter(key => key !== state.current);
+    }
+    if (state.shuffle) {
+      const added = state.queue.filter(item => !oldKeys.has(item.key) && item.key !== state.current).map(item => item.key);
+      shuffleBag = shuffleKeys([...shuffleBag, ...added]);
+    }
+    render(); syncPlayer();
   }
   function handleRequest(action) {
     if (!isHost || !inRoom() || !action || typeof action !== 'object') return false;
-    const current = track();
+    let queue = state.queue.slice();
     switch (action.kind) {
-      case 'add': {
-        if (!Array.isArray(action.ids) || !action.ids.length || action.ids.length > MAX_IMPORT || !action.ids.every(id => typeof id === 'string' && VIDEO_ID.test(id)) || state.queue.length + action.ids.length > MAX_QUEUE) return false;
-        const added = action.ids.map(id => ({key: `track-${++serial}`, id}));
-        state.queue.push(...added);
-        if (!state.current) { setCurrent(state.queue[0].key); if (state.shuffle) resetShuffle(); }
-        else if (state.shuffle) shuffleBag = shuffleKeys([...shuffleBag, ...added.map(item => item.key)]);
+      case 'add':
+        if (!Array.isArray(action.ids) || !action.ids.length || action.ids.length > MAX_IMPORT || !action.ids.every(id => typeof id === 'string' && VIDEO_ID.test(id)) || queue.length + action.ids.length > MAX_QUEUE) return false;
+        queue.push(...action.ids.map(id => ({key: `track-${++serial}`, id})));
         break;
-      }
-      case 'play':
-        if (!current) return false;
-        if (!state.playing) { if (state.duration && positionNow() >= state.duration) state.position = 0; state.updatedAt = Date.now(); state.playing = true; }
-        break;
-      case 'pause':
-        if (!current) return false;
-        freezePosition(); state.playing = false; break;
-      case 'seek':
-        if (!current || !Number.isFinite(action.position) || action.position < 0 || action.position > MAX_DURATION) return false;
-        state.position = Math.min(action.position, state.duration || MAX_DURATION); state.updatedAt = Date.now(); break;
-      case 'next': if (!current) return false; advance(1); break;
-      case 'previous': if (!current) return false; advance(-1); break;
-      case 'select':
-        if (typeof action.key !== 'string' || !state.queue.some(item => item.key === action.key)) return false;
-        setCurrent(action.key); if (state.shuffle) resetShuffle(); break;
       case 'remove': {
-        const i = state.queue.findIndex(item => item.key === action.key);
+        const i = queue.findIndex(item => item.key === action.key);
         if (i < 0) return false;
-        const wasCurrent = state.current === action.key;
-        state.queue.splice(i, 1);
-        shuffleBag = shuffleBag.filter(key => key !== action.key);
-        shuffleHistory = shuffleHistory.filter(key => key !== action.key);
-        if (wasCurrent && state.queue.length) {
-          setCurrent(state.queue[Math.min(i, state.queue.length - 1)].key);
-          shuffleBag = shuffleBag.filter(key => key !== state.current);
-        }
-        else if (wasCurrent) { state.current = null; state.position = 0; state.duration = 0; state.playing = false; }
-        break;
+        queue.splice(i, 1); break;
       }
-      case 'clear': state.queue = []; state.current = null; state.position = 0; state.duration = 0; state.playing = false; shuffleBag = []; shuffleHistory = []; break;
-      case 'shuffle': if (typeof action.value !== 'boolean') return false; state.shuffle = action.value; if (state.shuffle) resetShuffle(); else { shuffleBag = []; shuffleHistory = []; } break;
-      case 'repeat': if (!['off', 'all', 'one'].includes(action.value)) return false; state.repeat = action.value; break;
-      case 'duration':
-        if (!current || action.key !== state.current || !Number.isFinite(action.duration) || action.duration <= 0 || action.duration > MAX_DURATION) return false;
-        if (Math.abs(state.duration - action.duration) < 1) return false;
-        freezePosition(); state.duration = action.duration; break;
-      case 'ended':
-        if (!current || action.key !== state.current || !state.playing) return false;
-        // Ignore stale or premature end events from a buffered/desynced player.
-        if (state.duration && positionNow() < state.duration - 3) return false;
-        advance(1, true); break;
-      default: return false;
+      case 'clear': queue = []; break;
+      default: return false; // Network peers cannot control local playback.
     }
-    changed(['seek', 'next', 'previous', 'select', 'remove', 'ended'].includes(action.kind));
+    replaceQueue(queue, state.revision + 1);
+    broadcastToGuests({type: 'music_state', music: snapshot()});
     return true;
   }
   function request(action) {
@@ -182,21 +166,66 @@
     return true;
   }
   function receive(data) {
-    if (!data || !Array.isArray(data.queue) || data.queue.length > MAX_QUEUE || !Number.isSafeInteger(data.revision) || data.revision < state.revision || !Number.isFinite(data.position) || data.position < 0 || data.position > MAX_DURATION || !Number.isFinite(data.duration) || data.duration < 0 || data.duration > MAX_DURATION || typeof data.playing !== 'boolean' || typeof data.shuffle !== 'boolean' || !['off', 'all', 'one'].includes(data.repeat)) return false;
+    if (!data || !Array.isArray(data.queue) || data.queue.length > MAX_QUEUE || !Number.isSafeInteger(data.revision) || data.revision < state.revision) return false;
     const keys = new Set();
     for (const item of data.queue) {
       if (!item || typeof item.key !== 'string' || !/^track-\d{1,12}$/.test(item.key) || keys.has(item.key) || typeof item.id !== 'string' || !VIDEO_ID.test(item.id)) return false;
       keys.add(item.key);
     }
-    if (data.current !== null && !keys.has(data.current)) return false;
-    if (data.playing && data.current === null) return false;
-    const wasPlaying = state.playing;
-    const needsSeek = data.revision > state.revision && data.current === state.current && Math.abs(data.position - positionNow()) > 0.2;
-    state = {queue: data.queue.map(({key, id}) => ({key, id})), current: data.current, playing: data.playing,
-      position: Math.min(data.position, data.duration || MAX_DURATION), duration: data.duration,
-      shuffle: data.shuffle, repeat: data.repeat, revision: data.revision, updatedAt: Date.now()};
-    if (!wasPlaying && state.playing && !listening) text('Room music is playing. Tap LISTEN ON THIS DEVICE for clear audio directly from YouTube.');
-    render(); syncPlayer(needsSeek); return true;
+    replaceQueue(data.queue, data.revision);
+    return true;
+  }
+  function localAction(action) {
+    if (!inRoom()) { text('Join a room first.'); return false; }
+    const current = track();
+    let restart = false;
+    switch (action.kind) {
+      case 'play':
+        if (!current) { text('Add a song first.'); return false; }
+        if (micActive) { text('Music is paused while your mic is on. Turn MIC OFF to listen.'); return false; }
+        if (state.duration && positionNow() >= state.duration) { state.position = 0; restart = true; }
+        listening = true; state.playing = true; state.updatedAt = Date.now(); updateAudioSession(); break;
+      case 'pause':
+        if (!current) return false;
+        freezePosition(); state.playing = false; resumeAfterMic = false; break;
+      case 'seek':
+        if (!current || !Number.isFinite(action.position) || action.position < 0 || action.position > MAX_DURATION) return false;
+        state.position = Math.min(action.position, state.duration || MAX_DURATION); state.updatedAt = Date.now(); break;
+      case 'next': if (!current) return false; advance(1); break;
+      case 'previous': if (!current) return false; advance(-1); break;
+      case 'select':
+        if (typeof action.key !== 'string' || !state.queue.some(item => item.key === action.key)) return false;
+        setCurrent(action.key); if (state.shuffle) resetShuffle(); break;
+      case 'shuffle': if (typeof action.value !== 'boolean') return false; state.shuffle = action.value; if (state.shuffle) resetShuffle(); else { shuffleBag = []; shuffleHistory = []; } break;
+      case 'repeat': if (!['off', 'all', 'one'].includes(action.value)) return false; state.repeat = action.value; break;
+      case 'ended':
+        if (!current || !state.playing) return false;
+        advance(1, true); break;
+      default: return false;
+    }
+    render();
+    const forceSeek = restart || ['seek', 'next', 'previous', 'select'].includes(action.kind) || (action.kind === 'ended' && state.playing);
+    syncPlayer(forceSeek);
+    return true;
+  }
+  function setMicActive(active) {
+    if (micActive === active) return;
+    micActive = active;
+    if (active) {
+      resumeAfterMic = state.playing && listening && !panel.hidden;
+      if (state.playing) { freezePosition(); state.playing = false; }
+      // Pause even while a playlist is being cued, and reject iframe play events.
+      if (player) { try { player.pauseVideo(); } catch (_) {} }
+      text('Music paused on this device while your mic is on.');
+    } else {
+      const resume = resumeAfterMic && listening && !panel.hidden && !!track();
+      resumeAfterMic = false;
+      if (resume) {
+        state.playing = true; state.updatedAt = Date.now();
+        text('Resuming music here. If blocked, tap PLAY.');
+      } else text('Your mic is off. Play music here when ready.');
+    }
+    render(); syncPlayer(); updateAudioSession();
   }
   function onResult(result) {
     if (result && result.kind === 'add' && typeof result.ok === 'boolean') {
@@ -205,7 +234,7 @@
   }
   function reset() {
     if (importing) finishImport(null, 'Playlist import canceled.');
-    listening = false; updateAudioSession();
+    listening = false; micActive = false; resumeAfterMic = false; updateAudioSession();
     if (player) { try { player.stopVideo(); } catch (_) {} }
     loadedKey = null; currentTitle = ''; serial = 0; shuffleBag = []; shuffleHistory = []; state = freshState();
     panel.hidden = true; panel.classList.remove('compact'); toggle.setAttribute('aria-expanded', 'false');
@@ -214,15 +243,16 @@
   }
   function render() {
     const current = track();
-    const needsListening = state.playing && !listening;
+    const needsListening = !!current && !listening;
     toggle.textContent = needsListening ? '♪ LISTEN' : '♪ MUSIC';
-    toggle.setAttribute('aria-label', needsListening ? 'Room music is playing. Open music to listen on this device' : 'Open room music player');
+    toggle.setAttribute('aria-label', needsListening ? 'Open music to listen on this device' : 'Open room music player');
     if (needsListening) toggle.classList.add('music-needs-listen');
     else toggle.classList.remove('music-needs-listen');
     $('musicNow').textContent = current ? `NOW: ${currentTitle || `YouTube ${current.id}`}` : 'Nothing in the queue yet';
     $('musicCount').textContent = String(state.queue.length);
-    $('musicPlay').textContent = state.playing ? '❚❚ PAUSE' : '▶ PLAY';
-    $('musicPlay').setAttribute('aria-label', state.playing ? 'Pause room music' : 'Play room music');
+    $('musicPlay').textContent = micActive ? 'MIC ON · PAUSED' : state.playing ? '❚❚ PAUSE' : '▶ PLAY';
+    if (micActive) panel.classList.add('mic-paused'); else panel.classList.remove('mic-paused');
+    $('musicPlay').setAttribute('aria-label', micActive ? 'Music paused while microphone is on' : state.playing ? 'Pause music on this device' : 'Play music on this device');
     $('musicShuffle').textContent = state.shuffle ? 'SHUFFLE ON' : 'SHUFFLE OFF';
     $('musicShuffle').setAttribute('aria-pressed', String(state.shuffle));
     $('musicRepeat').textContent = `REPEAT ${state.repeat.toUpperCase()}`;
@@ -231,8 +261,8 @@
     if (document.activeElement !== $('musicSeek')) $('musicSeek').value = String(Math.floor(positionNow()));
     $('musicElapsed').textContent = asTime(positionNow());
     $('musicDuration').textContent = state.duration ? asTime(state.duration) : '–:––';
-    $('musicListen').textContent = listening ? '♪ LISTENING ON THIS DEVICE' : '▶ LISTEN ON THIS DEVICE';
-    if (listening) $('musicListen').classList.add('is-listening');
+    $('musicListen').textContent = listening && state.playing ? '♪ LISTENING ON THIS DEVICE' : '▶ LISTEN ON THIS DEVICE';
+    if (listening && (state.playing || micActive)) $('musicListen').classList.add('is-listening');
     else $('musicListen').classList.remove('is-listening');
     const signature = JSON.stringify([state.queue, state.current, currentTitle]);
     if (signature === queueSignature) return;
@@ -242,8 +272,8 @@
       const li = document.createElement('li');
       const pick = document.createElement('button'); pick.type = 'button'; pick.className = `btn-pixel${item.key === state.current ? ' current' : ''}`;
       pick.textContent = `${i + 1}. ${item.key === state.current && currentTitle ? currentTitle : `YouTube ${item.id}`}`;
-      pick.setAttribute('aria-label', `Play queue item ${i + 1}, YouTube ${item.id}`);
-      pick.onclick = () => request({kind: 'select', key: item.key});
+      pick.setAttribute('aria-label', `Select queue item ${i + 1}, YouTube ${item.id}`);
+      pick.onclick = () => localAction({kind: 'select', key: item.key});
       const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn-pixel'; remove.textContent = '×';
       remove.setAttribute('aria-label', `Remove queue item ${i + 1}`); remove.onclick = () => request({kind: 'remove', key: item.key});
       li.append(pick, remove); queueEl.appendChild(li);
@@ -278,7 +308,7 @@
             onReady: e => { if (settled) return; settled = true; clearTimeout(timeout); player = e.target; player.setVolume(Number($('musicVolume').value)); resolve(player); syncPlayer(true); },
             onStateChange: onPlayerState,
             onError: onPlayerError,
-            onAutoplayBlocked: () => { listening = false; updateAudioSession(); render(); text('Autoplay was blocked. Tap LISTEN, then press play in the YouTube player if needed.'); },
+            onAutoplayBlocked: () => { state.playing = false; render(); text('Autoplay was blocked. Tap PLAY or use the YouTube player.'); },
           },
         });
       } catch (error) { clearTimeout(timeout); settled = true; reject(error); }
@@ -290,14 +320,17 @@
     if (!player || !item || importing || typeof player.getVideoData !== 'function') return;
     const data = player.getVideoData();
     if (!data || data.video_id !== item.id) return;
-    if (typeof data.title === 'string' && data.title !== currentTitle) { currentTitle = data.title.slice(0, 160); render(); }
+    let changed = false;
+    if (typeof data.title === 'string' && data.title !== currentTitle) { currentTitle = data.title.slice(0, 160); changed = true; }
     const duration = Number(player.getDuration());
-    if (Number.isFinite(duration) && duration > 0 && Math.abs(duration - state.duration) >= 1 && Date.now() - lastDurationReport > 2000) {
-      lastDurationReport = Date.now(); request({kind: 'duration', key: item.key, duration});
+    if (Number.isFinite(duration) && duration > 0 && duration <= MAX_DURATION && Math.abs(duration - state.duration) >= 1) {
+      state.duration = duration; changed = true;
     }
+    if (changed) render();
   }
   function onPlayerState(event) {
     if (importing) {
+      if (event.data === 1 && micActive) { try { event.target.pauseVideo(); } catch (_) {} }
       if (event.data === 5) {
         let ids = [];
         try { ids = event.target.getPlaylist() || []; } catch (_) {}
@@ -306,7 +339,21 @@
       return;
     }
     reportDuration();
-    if (event.data === 0 && listening && state.playing && track()) request({kind: 'ended', key: state.current});
+    // Native YouTube controls must not bypass the microphone safety pause.
+    if (event.data === 1 && (micActive || panel.hidden)) {
+      try { event.target.pauseVideo(); } catch (_) {}
+      if (micActive) text('Music is paused while your mic is on. Turn MIC OFF to listen.');
+      return;
+    }
+    // Ignore delayed state events after a newer player command.
+    if (typeof event.target.getPlayerState === 'function' && event.target.getPlayerState() !== event.data) return;
+    if (event.data === 1 && track()) {
+      listening = true; state.playing = true; updateAudioSession(); render();
+    } else if (event.data === 2 && state.playing) {
+      freezePosition(); state.playing = false; resumeAfterMic = false; render();
+    } else if (event.data === 0 && listening && state.playing && track()) {
+      localAction({kind: 'ended'});
+    }
   }
   function onPlayerError(event) {
     if (importing) { finishImport(null, 'Could not load this playlist. It may be private or unavailable.'); return; }
@@ -317,18 +364,17 @@
     const item = track();
     if (!item) { if (loadedKey) { try { player.stopVideo(); } catch (_) {} } loadedKey = null; currentTitle = ''; return; }
     try {
-      const position = positionNow();
+      const position = forceSeek ? state.position : positionNow();
       if (loadedKey !== item.key) {
         loadedKey = item.key; currentTitle = '';
-        if (listening && !panel.hidden && state.playing) player.loadVideoById({videoId: item.id, startSeconds: position});
+        if (listening && !panel.hidden && !micActive && state.playing) player.loadVideoById({videoId: item.id, startSeconds: position});
         else player.cueVideoById({videoId: item.id, startSeconds: position});
         render();
       } else {
-        const localTime = Number(player.getCurrentTime());
-        if ((forceSeek || (Number.isFinite(localTime) && Math.abs(localTime - position) > 2.5)) && typeof player.seekTo === 'function') player.seekTo(position, true);
+        if (forceSeek && typeof player.seekTo === 'function') player.seekTo(position, true);
         const playerState = player.getPlayerState();
-        if (listening && !panel.hidden && state.playing && playerState !== 1 && playerState !== 3) player.playVideo();
-        else if ((!listening || panel.hidden || !state.playing) && playerState === 1) player.pauseVideo();
+        if (listening && !panel.hidden && !micActive && state.playing && playerState !== 1 && playerState !== 3) player.playVideo();
+        else if ((!listening || panel.hidden || micActive || !state.playing) && playerState === 1) player.pauseVideo();
       }
       reportDuration();
     } catch (_) { text('YouTube player is unavailable. Try reopening the music player.'); }
@@ -353,6 +399,7 @@
       text('Loading playlist in your YouTube player…');
       const target = await ensurePlayer();
       if (!inRoom() || panel.hidden) return;
+      freezePosition();
       importing = {id, timer: setTimeout(() => finishImport(null, 'Playlist could not be loaded. It may be private, unavailable, or blocked by YouTube.'), 15000)};
       target.cuePlaylist({listType: 'playlist', list: id, index: 0});
     } catch (_) { text('Could not load YouTube. Check your connection and try again.'); }
@@ -363,6 +410,7 @@
   };
   $('musicClose').onclick = () => {
     if (importing) finishImport(null, 'Playlist import canceled.');
+    freezePosition(); state.playing = false; resumeAfterMic = false;
     listening = false; updateAudioSession(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false');
     text('Tap LISTEN ON THIS DEVICE to hear YouTube directly.');
     if (player) { try { player.pauseVideo(); } catch (_) {} }
@@ -374,10 +422,9 @@
     $('musicCompact').setAttribute('aria-label', compact ? 'Expand music controls' : 'Minimize music controls');
   };
   $('musicListen').onclick = () => {
-    listening = true; updateAudioSession(); render();
-    if (player) { syncPlayer(true); if (state.playing) { try { player.playVideo(); } catch (_) {} } }
-    else ensurePlayer().then(() => { if (!panel.hidden) syncPlayer(true); }).catch(() => { listening = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
-    text(state.playing ? 'Listening here. If audio does not start, press play in the YouTube player.' : 'Ready to listen. Use PLAY to start room music.');
+    if (!localAction({kind: 'play'})) return;
+    if (!player) ensurePlayer().then(() => { if (!panel.hidden) syncPlayer(); }).catch(() => { listening = false; state.playing = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
+    text('Playing on this device. If audio does not start, press play in the YouTube player.');
   };
   $('musicAddForm').onsubmit = event => {
     event.preventDefault();
@@ -388,20 +435,21 @@
     else if (state.queue.length >= MAX_QUEUE) text('The room queue is full (200 songs).');
     else if (request({kind: 'add', ids: [link.id]})) { input.value = ''; text(isHost ? 'Song added to the room queue.' : 'Song requested; waiting for the host.'); }
   };
-  $('musicPlay').onclick = () => { if (!state.playing) { listening = true; updateAudioSession(); render(); if (player) syncPlayer(true); } request({kind: state.playing ? 'pause' : 'play'}); };
-  $('musicPrev').onclick = () => request({kind: 'previous'});
-  $('musicNext').onclick = () => request({kind: 'next'});
-  $('musicShuffle').onclick = () => request({kind: 'shuffle', value: !state.shuffle});
-  $('musicRepeat').onclick = () => request({kind: 'repeat', value: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off'});
-  $('musicSeek').onchange = () => request({kind: 'seek', position: Number($('musicSeek').value)});
+  $('musicPlay').onclick = () => {
+    if (!localAction({kind: state.playing ? 'pause' : 'play'})) return;
+    if (!player) ensurePlayer().catch(() => { listening = false; state.playing = false; updateAudioSession(); render(); text('Could not load YouTube. Check your connection and try again.'); });
+  };
+  $('musicPrev').onclick = () => localAction({kind: 'previous'});
+  $('musicNext').onclick = () => localAction({kind: 'next'});
+  $('musicShuffle').onclick = () => localAction({kind: 'shuffle', value: !state.shuffle});
+  $('musicRepeat').onclick = () => localAction({kind: 'repeat', value: state.repeat === 'off' ? 'all' : state.repeat === 'all' ? 'one' : 'off'});
+  $('musicSeek').onchange = () => localAction({kind: 'seek', position: Number($('musicSeek').value)});
   $('musicVolume').oninput = () => { if (player) { try { player.setVolume(Number($('musicVolume').value)); } catch (_) {} } };
   $('musicClear').onclick = () => request({kind: 'clear'});
-  window.LofiMusic = {reset, snapshot, receive, handleRequest, parseLink, onResult, isListening: () => listening};
+  window.LofiMusic = {reset, snapshot, receive, handleRequest, parseLink, onResult, setMicActive, isListening: () => listening};
   render();
   setInterval(() => {
     if (!inRoom()) return;
-    if (isHost && state.playing && state.duration && positionNow() >= state.duration) { advance(1, true); changed(true); }
-    else if (isHost && state.current) broadcastToGuests({type: 'music_state', music: snapshot()});
     if (!panel.hidden) { render(); syncPlayer(); }
   }, 2000);
 })();

@@ -482,3 +482,5 @@ body.in-pip #pixel-window.in-room #scene-stage { flex: 1 1 auto; aspect-ratio: a
 /* Draw attention to music that needs a local listening gesture. */
 #musicToggle.music-needs-listen { color: #f6dfb5; border-color: #c79970; }
 .music-panel.compact .music-audio-tip, .music-panel.compact .music-listen.is-listening { display: none; }
+
+.music-panel.compact.mic-paused .music-status { display: block; }

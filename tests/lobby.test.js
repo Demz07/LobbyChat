@@ -1559,3 +1559,25 @@ test('a microphone permission granted after leaving does not keep the microphone
   assert.equal(track.stopped,true);
   assert.equal(run('localStream'),null);
 });
+
+test('mic pauses local music before permission and resumes after stopping capture', async () => {
+  const {run, sandbox, element} = loadApp();
+  const events=[]; let grant;
+  sandbox.window.LofiMusic={setMicActive: active => events.push(`music:${active}`),isListening:()=>true};
+  sandbox.navigator.mediaDevices={getUserMedia:()=>{events.push('request'); return new Promise(resolve=>{grant=resolve;});}};
+  const track={kind:'audio',stop(){events.push('stop');}};
+  const pending=element('micBtn').onclick();
+  assert.deepEqual(events,['music:true','request']);
+  grant({getTracks:()=>[track],getAudioTracks:()=>[track]}); await pending;
+  assert.equal(run('!!localStream'),true);
+  await element('micBtn').onclick();
+  assert.deepEqual(events,['music:true','request','stop','music:false']);
+});
+
+test('denied microphone permission restores local music state', async () => {
+  const {sandbox, element} = loadApp(); const events=[];
+  sandbox.alert=() => {}; sandbox.window.LofiMusic={setMicActive: active=>events.push(active),isListening:()=>true};
+  sandbox.navigator.mediaDevices={getUserMedia:async()=>{throw new Error('denied');}};
+  await element('micBtn').onclick();
+  assert.deepEqual(events,[true,false]);
+});
