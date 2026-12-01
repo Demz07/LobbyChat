@@ -1520,7 +1520,7 @@ test('Hinata uses the supplied right walk frames without mirroring and falls bac
 
 test('Hinata uses the new supplied left-walk PNGs in order without mirroring', () => {
   const {run, sandbox} = loadApp();
-  assert.equal(run('HINATA_LEFT_WALK_FRAME_MS'), 200);
+  assert.equal(run('HINATA_LEFT_WALK_FRAME_MS'), 110);
   const hashes = [
     '06ea03bf1b8bb6a8528e3522cf4bfd6c49a72e35eefe05a79e571b0155428d16',
     'f31310868f8c2b2e057c2c3515dadc96bbac5955313587377b28d4f2c65a4e64',
@@ -1549,7 +1549,7 @@ test('Hinata uses the new supplied left-walk PNGs in order without mirroring', (
     hinataWalkLeftFrames[0].complete = false;
     drawPixelSprite(recorder, 'hinata', {time:0, moving:true, facing:-1, scale:10});
     hinataWalkLeftFrames[0].complete = true;
-    for (const time of [0, 199, 200, 1799, 1800]) drawPixelSprite(recorder, 'hinata', {time, moving:true, facing:-1, scale:10});`);
+    for (const time of [0, 109, 110, 989, 990]) drawPixelSprite(recorder, 'hinata', {time, moving:true, facing:-1, scale:10});`);
   for (let i = 0; i < 10; i++) {
     assert.equal(calls[i][0].src, `assets/frames/hinata/walk-left-png-${i % 9}.png`);
     assert.deepEqual(Array.from(calls[i].slice(1,5)), [51, 5, 152, 248]);
@@ -1564,6 +1564,53 @@ test('Hinata uses the new supplied left-walk PNGs in order without mirroring', (
   assert.deepEqual(Array.from(calls[10].slice(1)), Array.from(calls[0].slice(1)));
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
   assert.deepEqual(calls.slice(13).map(call => call[0].src), [0,0,1,8,0].map(i => `assets/frames/hinata/walk-left-png-${i}.png`));
+});
+
+test('Hinata begins each left walk at frame zero and advances through all nine frames in order', () => {
+  const {run, sandbox} = loadApp(); const calls = []; sandbox.calls = calls;
+  run(`drawPixelSprite = (_ctx, skin, options) => calls.push({skin, ...options});
+    const hinata = new Character('h', 'HINATA', 'hinata', 200, 100);
+    hinata.facing = -1; hinata.tx = 0;
+    for (let i = 0; i <= 9; i++) hinata.draw(ctx, 123456 + i * HINATA_LEFT_WALK_FRAME_MS);
+    hinata.tx = hinata.x; hinata.draw(ctx, 124500);
+    hinata.tx = hinata.x + 40; hinata.facing = 1; hinata.draw(ctx, 124510);
+    hinata.tx = 0; hinata.facing = -1; hinata.draw(ctx, 124520);
+    hinata.draw(ctx, 124630);`);
+  assert.deepEqual(calls.slice(0,10).map(call => Math.floor(call.time / 110) % 9), [0,1,2,3,4,5,6,7,8,0]);
+  assert.equal(calls[0].moving, true); assert.equal(calls[10].moving, false);
+  assert.equal(calls[11].time, 124510); // Right-walk clock remains unchanged.
+  assert.equal(calls[12].time, 0); assert.equal(calls[13].time, 110);
+  assert.equal(calls[12].idleTime - 124520, calls[0].idleTime - 123456);
+});
+
+test('Hinata follows the left cycle during real movement and returns to idle on a short walk', () => {
+  const {run, sandbox} = loadApp(); const calls = []; sandbox.calls = calls;
+  run(`drawPixelSprite = (_ctx, _skin, options) => calls.push(options);
+    const hinata = new Character('h', 'HINATA', 'hinata', 500, 100);
+    hinata.tx = 0;
+    for (let i = 0; i < 70; i++) { hinata.update(); hinata.draw(ctx, 27000 + i * 16); }
+    hinata.tx = hinata.x + 30; hinata.update(); hinata.draw(ctx, 28120);
+    hinata.tx = hinata.x - 5;
+    for (let i = 0; i < 5; i++) { hinata.update(); hinata.draw(ctx, 28136 + i * 16); }`);
+  const frames = calls.slice(0,70).map(call => Math.floor(call.time / 110) % 9)
+    .filter((frame, i, all) => i === 0 || frame !== all[i - 1]);
+  assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0,1]);
+  assert.equal(calls[70].facing, 1);
+  assert.equal(calls[71].facing, -1); assert.equal(calls[71].time, 0);
+  assert.equal(calls.at(-1).moving, false);
+});
+
+test('Hinata does not skip left-walk frames when rendering stalls', () => {
+  const {run, sandbox} = loadApp(); const calls = []; sandbox.calls = calls;
+  run(`drawPixelSprite = (_ctx, _skin, options) => calls.push(options);
+    const hinata = new Character('h', 'HINATA', 'hinata', 200, 100);
+    hinata.facing = -1; hinata.tx = 0;
+    for (const time of [1000, 1070, 2070, 2080, 2190]) hinata.draw(ctx, time);
+    hinata.tx = hinata.x; hinata.draw(ctx, 2200);
+    hinata.tx = 0; hinata.draw(ctx, 5000);`);
+  assert.deepEqual(calls.slice(0,5).map(call => Math.floor(call.time / 110) % 9), [0,0,1,1,2]);
+  assert.equal(calls[5].moving, false);
+  assert.equal(calls[6].time, 0);
 });
 
 test('each player has a separate local idle phase for every avatar without changing walking timing', () => {

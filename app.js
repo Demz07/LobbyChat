@@ -146,8 +146,8 @@ const MINTWAVE_WALK_FRAME_MS = 110;
 const STARWAVE_WALK_FRAME_MS = 110;
 const NARUTO_WALK_FRAME_MS = 110;
 const HINATA_WALK_FRAME_MS = 110;
-// Keep the existing left-walk pacing for the replacement frames.
-const HINATA_LEFT_WALK_FRAME_MS = 200;
+// A full nine-frame cycle lasts 990ms, matching Hinata's right walk.
+const HINATA_LEFT_WALK_FRAME_MS = 110;
 const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/boy/idle-${index}.png`;
@@ -412,6 +412,9 @@ class Character {
     this.ty = y;
     this.facing = 1;
     this.idlePhase = takeIdlePhase();
+    // Advance Hinata's left walk with rendered movement, not wall-clock gaps.
+    this.hinataLeftWalkTime = 0;
+    this.hinataLeftWalkLastTime = null;
     this.bubbleText = "";
     this.bubbleTimer = 0;
     this.emote = null;
@@ -464,12 +467,24 @@ class Character {
     ctx.fillStyle = "#fff9e8";
     ctx.fillText(this.name, 0, 4.9 * scale + 13);
 
+    const moving = Math.hypot(this.tx - this.x, this.ty - this.y) > 2;
+    const hinataWalkingLeft = this.skin === "hinata" && moving && this.facing < 0;
+    if (hinataWalkingLeft) {
+      if (this.hinataLeftWalkLastTime !== null) {
+        // A slow or suspended render must not jump over animation frames.
+        this.hinataLeftWalkTime += Math.min(HINATA_LEFT_WALK_FRAME_MS, Math.max(0, time - this.hinataLeftWalkLastTime));
+      }
+      this.hinataLeftWalkLastTime = time;
+    } else {
+      this.hinataLeftWalkTime = 0;
+      this.hinataLeftWalkLastTime = null;
+    }
     drawPixelSprite(ctx, this.skin, {
       facing: this.facing,
       scale,
-      time,
+      time: hinataWalkingLeft ? this.hinataLeftWalkTime : time,
       idleTime: time + this.idlePhase,
-      moving: Math.hypot(this.tx - this.x, this.ty - this.y) > 2,
+      moving,
     });
 
     // Keep text/voice bubbles readable even when an emote is active.
