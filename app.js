@@ -188,6 +188,12 @@ const starwaveWalkFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/starwave/walk-${index}.png`;
   return image;
 });
+// Starwave's left walk has its own artwork; the existing walk faces right.
+const starwaveWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/starwave/walk-left-${index}.png`;
+  return image;
+});
 // Keep Naruto’s front-facing idle and two supplied walking directions separate.
 const narutoIdleFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
@@ -271,11 +277,15 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const frame = frames[index];
     if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
   } else if (skin === "starwave") {
-    const frames = moving ? starwaveWalkFrames : starwaveIdleFrames;
-    const frameMs = moving ? STARWAVE_WALK_FRAME_MS : STARWAVE_IDLE_FRAME_MS;
-    const index = Math.floor(Math.max(0, moving ? time : idleTime) / frameMs) % frames.length;
-    const frame = frames[index];
-    if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+    const idleIndex = Math.floor(Math.max(0, idleTime) / STARWAVE_IDLE_FRAME_MS) % starwaveIdleFrames.length;
+    const idle = starwaveIdleFrames[idleIndex];
+    if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
+    if (moving) {
+      const frames = facing < 0 ? starwaveWalkLeftFrames : starwaveWalkFrames;
+      const index = Math.floor(Math.max(0, time) / STARWAVE_WALK_FRAME_MS) % frames.length;
+      const frame = frames[index];
+      if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+    }
   } else if (skin === "naruto") {
     // Both walk directions have their own artwork to preserve outfit details.
     // Fall back to idle or the original portrait while frames load.
@@ -302,9 +312,9 @@ function drawPixelSprite(ctx, skin, options = {}) {
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
-  // Other characters mirror their east-facing walks. Naruto and Hinata use
-  // supplied directional frames as-is without mirroring their outfits.
-  const forwardStill = skin === "naruto" || skin === "hinata" || (skin === "starwave" && image === characterImages.starwave);
+  // Starwave, Naruto and Hinata use supplied directional walks as-is;
+  // the other characters mirror their east-facing walks.
+  const forwardStill = skin === "starwave" || skin === "naruto" || skin === "hinata";
   ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
   if (skin === "boy") {
