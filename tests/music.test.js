@@ -9,9 +9,12 @@ function setup({host = true, playerAPI = true} = {}) {
   function element(id = '') {
     if (id && elements.has(id)) return elements.get(id);
     const classes = new Set();
-    const el = {id, hidden: id === 'musicPanel', value: id === 'musicVolume' ? '70' : '', textContent: '', children: [],
-      classList: {add: name => classes.add(name), remove: name => classes.delete(name), toggle(name) { if (classes.has(name)) {classes.delete(name); return false;} classes.add(name); return true; }},
+    const el = {id, style:{}, hidden: id === 'musicPanel', value: id === 'musicVolume' ? '70' : '', textContent: '', children: [],
+      classList: {add: name => classes.add(name), remove: (...names) => names.forEach(name => classes.delete(name)), contains: name => classes.has(name), toggle(name) { if (classes.has(name)) {classes.delete(name); return false;} classes.add(name); return true; }},
       setAttribute(name, value) {this[name] = value;},
+      addEventListener(type, fn) {this['on' + type] = fn;},
+      getBoundingClientRect() { return id === 'musicDragHandle' ? {left:0,top:0,width:300,height:38} : {left:Number.isFinite(parseFloat(this.style.left)) ? parseFloat(this.style.left) : 200,top:Number.isFinite(parseFloat(this.style.top)) ? parseFloat(this.style.top) : 40,width:300,height:250}; },
+      setPointerCapture(id) {this.capturedPointer=id;}, hasPointerCapture(id) {return this.capturedPointer===id;}, releasePointerCapture() {this.capturedPointer=null;},
       append(...items) {this.children.push(...items);}, appendChild(item) {this.children.push(item); return item;},
       replaceChildren(...items) {this.children = items;},
     };
@@ -39,7 +42,7 @@ function setup({host = true, playerAPI = true} = {}) {
     getPlaylist() {return this.playlist;}
   }
   const document = {getElementById:element, createElement: () => element(), head: element(), activeElement:null};
-  const window = {location:{origin:'https://example.test'}};
+  const window = {location:{origin:'https://example.test'}, innerWidth:800, innerHeight:600, addEventListener(type,fn){this['on'+type]=fn;}};
   if (playerAPI) window.YT = {Player:FakePlayer};
   const sandbox = {document, window, URL, Math, Date:class extends Date {static now(){return now;}},
     isHost:host, localPlayer:{id:host?'host':'guest'}, guestConn:{open:true,send:m=>outgoing.push(m)},
@@ -215,4 +218,40 @@ test('native player pause is local and does not resume after a mic cycle', async
   const p=players[0]; p.state=2; p.time=22; p.events.onStateChange({target:p,data:2});
   assert.equal(element('musicPlay').textContent,'▶ PLAY');
   music.setMicActive(true); music.setMicActive(false); assert.equal(p.state,2); assert.equal(p.time,22);
+});
+
+test('music panel drags by its header with pointer capture and stays in the viewport', async () => {
+  const {element, sandbox} = setup();
+  element('musicToggle').onclick(); await flush();
+  const head=element('musicDragHandle'), panel=element('musicPanel');
+  const target={closest:()=>null}; let prevented=0;
+  const event=(id,x,y,extra={})=>({pointerId:id,clientX:x,clientY:y,pointerType:'touch',isPrimary:true,button:0,target,preventDefault(){prevented++;},...extra});
+  head.onpointerdown(event(7,250,55)); assert.equal(head.capturedPointer,7);
+  head.onpointermove(event(7,390,155));
+  assert.equal(panel.style.left,'340px'); assert.equal(panel.style.top,'140px');
+  assert.equal(panel.style.right,'auto'); assert.equal(panel.style.bottom,'auto');
+  head.onpointermove(event(8,0,0)); assert.equal(panel.style.left,'340px');
+  head.onpointermove(event(7,9999,9999)); assert.equal(panel.style.left,'500px'); assert.equal(panel.style.top,'337px');
+  assert.equal(panel.style.maxHeight,'258px');
+  head.onpointerup(event(7,9999,9999)); assert.equal(head.capturedPointer,null);
+  assert.equal(panel.classList.contains('dragging'),false); assert.ok(prevented >= 3);
+  sandbox.window.innerWidth=400; sandbox.window.innerHeight=300; sandbox.window.onresize();
+  assert.equal(panel.style.left,'100px'); assert.equal(panel.style.top,'37px');
+  element('musicClose').onclick(); element('musicToggle').onclick();
+  assert.equal(panel.style.left,'100px'); assert.equal(panel.style.top,'37px');
+});
+
+test('header buttons are not drag handles, keyboard arrows move it, and room reset clears its position', async () => {
+  const {element, music} = setup(); element('musicToggle').onclick(); await flush();
+  const head=element('musicDragHandle'), panel=element('musicPanel');
+  head.onpointerdown({pointerId:1,clientX:300,clientY:50,pointerType:'mouse',button:0,target:{closest:()=>({})},preventDefault(){throw Error('button was grabbed');}});
+  assert.equal(head.capturedPointer,undefined);
+  head.onpointerdown({pointerId:1,clientX:300,clientY:50,pointerType:'mouse',button:2,target:{closest:()=>null},preventDefault(){throw Error('right mouse grabbed');}});
+  assert.equal(head.capturedPointer,undefined);
+  let prevented=false;
+  head.onkeydown({target:head,key:'ArrowLeft',shiftKey:true,preventDefault(){prevented=true;}});
+  assert.equal(panel.style.left,'170px'); assert.equal(panel.style.top,'40px'); assert.equal(prevented,true);
+  head.onkeydown({target:element('musicClose'),key:'ArrowRight',preventDefault(){throw Error('button key was grabbed');}});
+  assert.equal(panel.style.left,'170px');
+  music.reset(); assert.equal(panel.style.left,''); assert.equal(panel.style.top,''); assert.equal(panel.style.maxHeight,'');
 });

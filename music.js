@@ -9,6 +9,7 @@
   const LIST_ID = /^[A-Za-z0-9_-]{10,80}$/;
   const $ = id => document.getElementById(id);
   const panel = $('musicPanel');
+  const dragHandle = $('musicDragHandle');
   const toggle = $('musicToggle');
   const status = $('musicStatus');
   const queueEl = $('musicQueue');
@@ -27,6 +28,63 @@
   let importing = null;
   let currentTitle = '';
   let queueSignature = '';
+  let drag = null;
+  let panelPosition = null;
+
+  // Keep the header and a 200px YouTube player reachable while allowing the
+  // rest of the panel to scroll if it is dragged towards the bottom edge.
+  function viewportBounds() {
+    const v = window.visualViewport;
+    return {left: v ? v.offsetLeft : 0, top: v ? v.offsetTop : 0,
+      width: v ? v.width : window.innerWidth, height: v ? v.height : window.innerHeight};
+  }
+  function placePanel(left, top) {
+    if (panel.hidden) return;
+    const bounds = viewportBounds();
+    const rect = panel.getBoundingClientRect();
+    const headHeight = dragHandle.getBoundingClientRect().height;
+    const minHeight = Math.min(bounds.height, headHeight + 225);
+    const x = Math.max(bounds.left, Math.min(left, bounds.left + Math.max(0, bounds.width - rect.width)));
+    const y = Math.max(bounds.top, Math.min(top, bounds.top + Math.max(0, bounds.height - minHeight)));
+    panelPosition = {left: x, top: y};
+    panel.style.left = `${x}px`; panel.style.top = `${y}px`;
+    panel.style.right = 'auto'; panel.style.bottom = 'auto';
+    panel.style.maxHeight = `${Math.max(0, bounds.top + bounds.height - y - 5)}px`;
+  }
+  function keepPanelInView() {
+    if (panelPosition && !panel.hidden) placePanel(panelPosition.left, panelPosition.top);
+  }
+  function endDrag(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    drag = null; panel.classList.remove('dragging');
+    if (dragHandle.hasPointerCapture?.(event.pointerId)) dragHandle.releasePointerCapture(event.pointerId);
+  }
+  dragHandle.addEventListener('pointerdown', event => {
+    if (drag || event.isPrimary === false || (event.pointerType === 'mouse' && event.button !== 0) || event.target.closest('button, input, select, a')) return;
+    const rect = panel.getBoundingClientRect();
+    drag = {pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top};
+    panel.classList.add('dragging');
+    dragHandle.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  dragHandle.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    placePanel(drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y);
+    event.preventDefault();
+  });
+  dragHandle.addEventListener('pointerup', endDrag);
+  dragHandle.addEventListener('pointercancel', endDrag);
+  dragHandle.addEventListener('lostpointercapture', endDrag);
+  dragHandle.addEventListener('keydown', event => {
+    if (event.target !== dragHandle || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    const rect = panel.getBoundingClientRect(), step = event.shiftKey ? 30 : 10;
+    const x = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
+    const y = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
+    placePanel(rect.left + x, rect.top + y); event.preventDefault();
+  });
+  window.addEventListener('resize', keepPanelInView);
+  window.visualViewport?.addEventListener('resize', keepPanelInView);
+  window.visualViewport?.addEventListener('scroll', keepPanelInView);
 
   function freshState() {
     return {queue: [], current: null, playing: false, position: 0, updatedAt: Date.now(), duration: 0, shuffle: false, repeat: 'off', revision: 0};
@@ -237,7 +295,9 @@
     listening = false; micActive = false; resumeAfterMic = false; updateAudioSession();
     if (player) { try { player.stopVideo(); } catch (_) {} }
     loadedKey = null; currentTitle = ''; serial = 0; shuffleBag = []; shuffleHistory = []; state = freshState();
-    panel.hidden = true; panel.classList.remove('compact'); toggle.setAttribute('aria-expanded', 'false');
+    panel.hidden = true; panel.classList.remove('compact', 'dragging'); drag = null; panelPosition = null;
+    panel.style.left = ''; panel.style.top = ''; panel.style.right = ''; panel.style.bottom = ''; panel.style.maxHeight = '';
+    toggle.setAttribute('aria-expanded', 'false');
     $('musicCompact').textContent = '−'; $('musicCompact').setAttribute('aria-label', 'Minimize music controls');
     text('Each person should tap LISTEN here to hear YouTube directly.'); render();
   }
@@ -405,13 +465,13 @@
     } catch (_) { text('Could not load YouTube. Check your connection and try again.'); }
   }
   toggle.onclick = () => {
-    panel.hidden = false; toggle.setAttribute('aria-expanded', 'true'); render();
+    panel.hidden = false; toggle.setAttribute('aria-expanded', 'true'); keepPanelInView(); render();
     ensurePlayer().catch(() => text('Could not load YouTube. Check your connection and reopen the player.'));
   };
   $('musicClose').onclick = () => {
     if (importing) finishImport(null, 'Playlist import canceled.');
     freezePosition(); state.playing = false; resumeAfterMic = false;
-    listening = false; updateAudioSession(); panel.hidden = true; toggle.setAttribute('aria-expanded', 'false');
+    listening = false; updateAudioSession(); panel.hidden = true; drag = null; panel.classList.remove('dragging'); toggle.setAttribute('aria-expanded', 'false');
     text('Tap LISTEN ON THIS DEVICE to hear YouTube directly.');
     if (player) { try { player.pauseVideo(); } catch (_) {} }
     render();
@@ -420,6 +480,7 @@
     const compact = panel.classList.toggle('compact');
     $('musicCompact').textContent = compact ? '+' : '−';
     $('musicCompact').setAttribute('aria-label', compact ? 'Expand music controls' : 'Minimize music controls');
+    keepPanelInView();
   };
   $('musicListen').onclick = () => {
     if (!localAction({kind: 'play'})) return;

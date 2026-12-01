@@ -9,10 +9,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=localmusic1" />
+    <link rel="stylesheet" href="style.css?v=musicdrag1" />
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <script src="app.js?v=mntleft1" defer></script>
-    <script src="music.js?v=localmusic1" defer></script>
+    <script src="music.js?v=musicdrag1" defer></script>
   </head>
   <body>
     <section id="orientationPrompt" class="orientation-prompt" role="dialog" aria-modal="true" aria-labelledby="orientationTitle" aria-describedby="orientationHelp" tabindex="-1" hidden>
@@ -142,7 +142,7 @@
       </div>
     </div>
     <section id="musicPanel" class="music-panel" aria-label="Room music player" hidden>
-      <div class="music-head"><strong>♫ ROOM MUSIC</strong><div><button id="musicCompact" type="button" class="btn-pixel" aria-label="Minimize music controls" title="Minimize controls">−</button><button id="musicClose" type="button" class="btn-pixel" aria-label="Close music player and stop listening" title="Close and stop listening">×</button></div></div>
+      <div id="musicDragHandle" class="music-head" tabindex="0" role="group" title="Drag to move" aria-label="Move room music window: drag here or use arrow keys"><strong><span class="music-drag-grip" aria-hidden="true">⋮⋮</span> ♫ ROOM MUSIC</strong><div><button id="musicCompact" type="button" class="btn-pixel" aria-label="Minimize music controls" title="Minimize controls">−</button><button id="musicClose" type="button" class="btn-pixel" aria-label="Close music player and stop listening" title="Close and stop listening">×</button></div></div>
       <div class="music-layout">
         <div class="music-video-column">
           <div id="musicPlayer" class="music-video"></div>
