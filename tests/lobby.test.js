@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-function loadApp() {
+function loadApp(options = {}) {
   const elements = new Map();
   const ctx = new Proxy({}, { get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 20 }) : () => {} });
   function element(id) {
@@ -17,8 +17,10 @@ function loadApp() {
     });
     return elements.get(id);
   }
-  const document = { getElementById: element, querySelector: () => null, querySelectorAll: () => [], createElement: () => element('created'), styleSheets: [] };
+  const document = { addEventListener() {}, getElementById: element, querySelector: () => null, querySelectorAll: () => [], createElement: () => element('created'), styleSheets: [] };
   const window = { location: { search: '', pathname: '/', origin: 'https://example.test' }, history: { replaceState() {} }, addEventListener() {}, innerWidth: 400 };
+  Object.assign(window, options.window);
+  Object.assign(document, options.document);
   const sandbox = { document, window, navigator: {}, URLSearchParams, Image: class { constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; } }, ResizeObserver: class { observe() {} }, requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {}, console, Math };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync('app.js', 'utf8'), sandbox);
@@ -27,7 +29,7 @@ function loadApp() {
 
 test('only the selected room and two characters remain', () => {
   const {run} = loadApp();
-  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'frames', 'girl-preview.png', 'lofi-night.png', 'lofi-sunset.png']);
+  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'lofi-night.png', 'lofi-sunset.png']);
   assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl']);
   assert.equal(run('characterImages.boy.src'), 'assets/frames/boy/idle-0.png');
   assert.equal(run('characterImages.girl.src'), 'assets/frames/girl/idle-0.png');
@@ -687,4 +689,69 @@ test('peer construction and pre-welcome errors leave the loader and allow retry'
   handlers.error({type:'network'});
   assert.equal(element('loading-screen').hidden, true);
   assert.match(element('menuStatus').textContent, /COULD NOT CONNECT/);
+});
+
+test('favicon uses local pixel assets', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /rel="icon" href="assets\/favicon\.svg"/);
+  assert.match(html, /rel="alternate icon" href="assets\/favicon\.png"/);
+  assert.match(fs.readFileSync('assets/favicon.svg', 'utf8'), /shape-rendering="crispEdges"/);
+  const png = fs.readFileSync('assets/favicon.png');
+  assert.equal(png.readUInt32BE(16), 32);
+  assert.equal(png.readUInt32BE(20), 32);
+});
+
+test('mobile portrait prompt supports manual rotation and an accessible fallback', () => {
+  const listeners = {};
+  const coarse = {matches: true, addEventListener(_event, fn) {listeners.coarse = fn;}};
+  const portrait = {matches: true, addEventListener(_event, fn) {listeners.viewport = fn;}};
+  const orientation = {type: 'portrait-primary', addEventListener(_event, fn) {listeners.orientation = fn;}};
+  const bodyClasses = {toggle(name, enabled) {this[name] = enabled;}};
+  const {element} = loadApp({window: {matchMedia: q => q.includes('pointer') ? coarse : portrait, screen: {orientation}}, document: {body: {classList: bodyClasses}}});
+  assert.equal(element('orientationPrompt').hidden, false);
+  assert.equal(element('app-mount').inert, true);
+  assert.equal(element('landscapeBtn').hidden, true);
+  assert.match(element('orientationHelp').textContent, /Rotate your phone/);
+  element('portraitContinueBtn').onclick();
+  assert.equal(element('orientationPrompt').hidden, true);
+  assert.equal(element('app-mount').inert, false);
+  orientation.type = 'landscape-primary'; listeners.orientation();
+  assert.equal(bodyClasses['mobile-landscape'], true);
+  // A portrait-shaped visual viewport (e.g. the keyboard) must not block landscape.
+  portrait.matches = true; listeners.viewport();
+  assert.equal(element('orientationPrompt').hidden, true);
+  orientation.type = 'portrait-primary'; listeners.orientation();
+  assert.equal(element('orientationPrompt').hidden, false);
+});
+
+test('landscape button requests fullscreen and locks only on a user action', async () => {
+  const handlers = {}, calls = [];
+  const media = {matches: true, addEventListener() {}};
+  const orientation = {type:'portrait-primary', addEventListener() {}, async lock(value) {calls.push(value);}, unlock() {calls.push('unlock');}};
+  const body = {classList:{toggle() {}}};
+  const document = {body, documentElement: {async requestFullscreen() {calls.push('fullscreen'); document.fullscreenElement = {}; }}, addEventListener(type, fn) {handlers[type] = fn;}};
+  const {element, sandbox} = loadApp({window: {matchMedia: () => media, screen:{orientation}}, document});
+  // The document inside the VM is copied, so set fullscreen state on it.
+  sandbox.document.documentElement.requestFullscreen = async () => {calls.push('fullscreen'); sandbox.document.fullscreenElement = {};};
+  assert.deepEqual(calls, []);
+  assert.equal(element('landscapeBtn').hidden, false);
+  await element('landscapeBtn').onclick();
+  assert.deepEqual(calls, ['fullscreen', 'landscape']);
+  sandbox.document.fullscreenElement = null;
+  handlers.fullscreenchange();
+  assert.deepEqual(calls, ['fullscreen', 'landscape', 'unlock']);
+});
+
+test('rejected orientation lock exits only newly entered fullscreen and offers portrait', async () => {
+  const calls = [], media = {matches:true, addEventListener() {}};
+  const orientation = {type:'portrait-primary', addEventListener() {}, async lock() {throw new Error('not supported');}};
+  const {element, sandbox} = loadApp({window:{matchMedia:() => media, screen:{orientation}}, document:{body:{classList:{toggle() {}}}, documentElement:{}}});
+  sandbox.document.documentElement.requestFullscreen = async () => {calls.push('enter'); sandbox.document.fullscreenElement = {};};
+  sandbox.document.exitFullscreen = async () => {calls.push('exit'); sandbox.document.fullscreenElement = null;};
+  await element('landscapeBtn').onclick();
+  assert.deepEqual(calls, ['enter', 'exit']);
+  assert.match(element('orientationHelp').textContent, /Could not lock/);
+  assert.equal(element('orientationPrompt').hidden, false);
+  element('portraitContinueBtn').onclick();
+  assert.equal(element('orientationPrompt').hidden, true);
 });

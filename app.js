@@ -1,3 +1,88 @@
+// Mobile browsers require a user gesture for fullscreen/orientation lock,
+// and some do not support locking at all. Never trap users on those browsers.
+const orientationPrompt = document.getElementById("orientationPrompt");
+const orientationHelp = document.getElementById("orientationHelp");
+const landscapeBtn = document.getElementById("landscapeBtn");
+const portraitContinueBtn = document.getElementById("portraitContinueBtn");
+const orientationAppMount = document.getElementById("app-mount");
+const coarsePointer = window.matchMedia?.("(pointer: coarse)");
+const portraitViewport = window.matchMedia?.("(orientation: portrait)");
+let portraitDismissed = false;
+let lockedLandscape = false;
+let orientationPreviousFocus = null;
+
+function physicalPortrait() {
+  // Viewport orientation can flip when the on-screen keyboard opens. Prefer
+  // the device orientation so typing in landscape doesn't reopen the prompt.
+  const type = window.screen?.orientation?.type;
+  if (typeof type === "string" && /^(portrait|landscape)/.test(type)) return type.startsWith("portrait");
+  if (typeof window.orientation === "number") return Math.abs(window.orientation) % 180 === 0;
+  return !!portraitViewport?.matches;
+}
+function updateOrientationPrompt() {
+  if (!coarsePointer) return;
+  const mobile = coarsePointer.matches;
+  const portrait = physicalPortrait();
+  document.body.classList.toggle("mobile-landscape", mobile && !portrait);
+  if (!mobile || !portrait) portraitDismissed = false;
+  const show = mobile && portrait && !portraitDismissed;
+  const wasHidden = orientationPrompt.hidden;
+  orientationPrompt.hidden = !show;
+  orientationAppMount.inert = show;
+  if (show) {
+    const supportsLock = typeof window.screen?.orientation?.lock === "function";
+    landscapeBtn.hidden = !supportsLock;
+    orientationHelp.textContent = supportsLock
+      ? "LofiChat feels best in landscape. Rotate your device, or try landscape mode."
+      : "Rotate your phone sideways for the best view. Your browser does not support locking the screen.";
+    if (wasHidden) { orientationPreviousFocus = document.activeElement; orientationPrompt.focus(); }
+  } else if (!wasHidden && orientationPreviousFocus?.isConnected) {
+    orientationPreviousFocus.focus();
+    orientationPreviousFocus = null;
+  }
+}
+function onMediaChange(query) {
+  if (!query) return;
+  if (query.addEventListener) query.addEventListener("change", updateOrientationPrompt);
+  else if (query.addListener) query.addListener(updateOrientationPrompt);
+}
+onMediaChange(coarsePointer);
+onMediaChange(portraitViewport);
+window.screen?.orientation?.addEventListener?.("change", updateOrientationPrompt);
+window.addEventListener("orientationchange", updateOrientationPrompt);
+updateOrientationPrompt();
+portraitContinueBtn.onclick = () => {
+  portraitDismissed = true;
+  updateOrientationPrompt();
+};
+landscapeBtn.onclick = async () => {
+  let enteredFullscreen = false;
+  try {
+    const orientation = window.screen?.orientation;
+    if (!orientation || typeof orientation.lock !== "function") throw new Error("Orientation lock unavailable");
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen();
+      enteredFullscreen = true;
+    }
+    await orientation.lock("landscape");
+    lockedLandscape = true;
+    updateOrientationPrompt();
+    if (!orientationPrompt.hidden) orientationHelp.textContent = "Landscape mode is on. Turn your phone sideways if needed.";
+  } catch (_) {
+    // If the browser refuses the lock, don't leave the user in fullscreen.
+    if (enteredFullscreen && document.fullscreenElement && document.exitFullscreen) {
+      try { await document.exitFullscreen(); } catch (_) { /* Browser owns fullscreen state. */ }
+    }
+    orientationHelp.textContent = "Could not lock the screen. Turn your phone sideways, or continue in portrait.";
+  }
+};
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && lockedLandscape) {
+    try { window.screen?.orientation?.unlock?.(); } catch (_) { /* Browser controls orientation. */ }
+    lockedLandscape = false;
+  }
+});
+
 // ==========================================
 // 1. NETWORK & TURN/STUN CONFIG
 // ==========================================

@@ -4,14 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>LofiChat - Chat & Voice Call</title>
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate icon" href="assets/favicon.png" type="image/png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=loading1" />
+    <link rel="stylesheet" href="style.css?v=landscape1" />
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <script src="app.js?v=loading1" defer></script>
+    <script src="app.js?v=landscape1" defer></script>
   </head>
   <body>
+    <section id="orientationPrompt" class="orientation-prompt" role="dialog" aria-modal="true" aria-labelledby="orientationTitle" aria-describedby="orientationHelp" tabindex="-1" hidden>
+      <div class="orientation-card">
+        <div class="orientation-icon" aria-hidden="true"><span>↻</span></div>
+        <p class="orientation-eyebrow">A LITTLE MORE ROOM</p>
+        <h1 id="orientationTitle">TURN YOUR PHONE SIDEWAYS</h1>
+        <p id="orientationHelp">LofiChat feels best in landscape. Rotate your device, or try landscape mode.</p>
+        <button id="landscapeBtn" class="btn-pixel primary" type="button">TRY LANDSCAPE MODE</button>
+        <button id="portraitContinueBtn" class="orientation-skip" type="button">CONTINUE IN PORTRAIT</button>
+      </div>
+    </section>
     <div id="pip-placeholder">
       <div class="pip-title">YOUR ROOM IS PINNED</div>
       <p class="pip-desc">Keep this tab open while your room floats on top.</p>
