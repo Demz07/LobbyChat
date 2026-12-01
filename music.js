@@ -11,6 +11,7 @@
   const panel = $('musicPanel');
   const dragHandle = $('musicDragHandle');
   const toggle = $('musicToggle');
+  const restore = $('musicRestore');
   const status = $('musicStatus');
   const queueEl = $('musicQueue');
   let state;
@@ -30,6 +31,7 @@
   let queueSignature = '';
   let drag = null;
   let panelPosition = null;
+  let openedOnce = false;
   let searchGeneration = 0;
   let metadataGeneration = 0;
   const titleCache = new Map();
@@ -135,7 +137,7 @@
     }
   }
 
-  // Keep the header and a 200px YouTube player reachable while allowing the
+  // Keep the header, 200px YouTube player and listen button reachable while allowing the
   // rest of the panel to scroll if it is dragged towards the bottom edge.
   function viewportBounds() {
     const v = window.visualViewport;
@@ -147,7 +149,7 @@
     const bounds = viewportBounds();
     const rect = panel.getBoundingClientRect();
     const headHeight = dragHandle.getBoundingClientRect().height;
-    const minHeight = Math.min(bounds.height, headHeight + 225);
+    const minHeight = Math.min(bounds.height, headHeight + 260);
     const x = Math.max(bounds.left, Math.min(left, bounds.left + Math.max(0, bounds.width - rect.width)));
     const y = Math.max(bounds.top, Math.min(top, bounds.top + Math.max(0, bounds.height - minHeight)));
     panelPosition = {left: x, top: y};
@@ -352,6 +354,7 @@
     let restart = false;
     switch (action.kind) {
       case 'play':
+        if (panel.hidden) { text('Open the music player to listen.'); return false; }
         if (!current) { text('Add a song first.'); return false; }
         if (micActive) { text('Music is paused while your mic is on. Turn MIC OFF to listen.'); return false; }
         if (state.duration && positionNow() >= state.duration) { state.position = 0; restart = true; }
@@ -413,10 +416,10 @@
     $('musicSearchResults').replaceChildren(); $('musicSearch').value = '';
     $('musicSearchStatus').textContent = '';
     $('musicTitleStatus').textContent = '';
-    panel.hidden = true; panel.classList.remove('compact', 'dragging'); drag = null; panelPosition = null;
+    panel.hidden = true; restore.hidden = true; openedOnce = false; panel.classList.remove('compact', 'dragging'); drag = null; panelPosition = null;
     panel.style.left = ''; panel.style.top = ''; panel.style.right = ''; panel.style.bottom = ''; panel.style.maxHeight = '';
     toggle.setAttribute('aria-expanded', 'false');
-    $('musicCompact').textContent = '−'; $('musicCompact').setAttribute('aria-label', 'Minimize music controls');
+    setCompact(false);
     text('Each person should tap LISTEN here to hear YouTube directly.'); render();
   }
   function render() {
@@ -582,22 +585,45 @@
       target.cuePlaylist({listType: 'playlist', list: id, index: 0});
     } catch (_) { text('Could not load YouTube. Check your connection and try again.'); }
   }
-  toggle.onclick = () => {
+  function setCompact(compact) {
+    if (compact) panel.classList.add('compact'); else panel.classList.remove('compact');
+    $('musicCompact').textContent = compact ? '+' : '−';
+    $('musicCompact').setAttribute('aria-label', compact ? 'Expand music controls' : 'Minimize music controls');
+    $('musicCompact').setAttribute('aria-expanded', String(!compact));
+    $('musicCompact').setAttribute('title', compact ? 'Expand controls' : 'Minimize controls');
+  }
+  function openPanel() {
+    if (!inRoom()) return;
+    if (!openedOnce) {
+      openedOnce = true;
+      if (window.matchMedia?.('(max-width: 520px), (pointer: coarse)').matches) setCompact(true);
+    }
+    restore.hidden = true;
     panel.hidden = false; toggle.setAttribute('aria-expanded', 'true'); keepPanelInView(); render(); lookupQueueTitles();
     ensurePlayer().catch(() => text('Could not load YouTube. Check your connection and reopen the player.'));
+  }
+  toggle.onclick = openPanel;
+  restore.onclick = () => { openPanel(); $('musicHide').focus?.(); };
+  $('musicHide').onclick = () => {
+    if (panel.hidden) return;
+    if (importing) finishImport(null, 'Playlist import canceled.');
+    freezePosition(); state.playing = false; resumeAfterMic = false; listening = false;
+    if (player) { try { player.pauseVideo(); } catch (_) {} }
+    updateAudioSession(); panel.hidden = true; drag = null; panel.classList.remove('dragging');
+    restore.hidden = false; toggle.setAttribute('aria-expanded', 'false');
+    text('Music paused while hidden. Open the tab and tap PLAY to resume.');
+    render(); restore.focus?.();
   };
   $('musicClose').onclick = () => {
     if (importing) finishImport(null, 'Playlist import canceled.');
     freezePosition(); state.playing = false; resumeAfterMic = false;
-    listening = false; updateAudioSession(); panel.hidden = true; drag = null; panel.classList.remove('dragging'); toggle.setAttribute('aria-expanded', 'false');
+    listening = false; updateAudioSession(); panel.hidden = true; restore.hidden = true; drag = null; panel.classList.remove('dragging'); toggle.setAttribute('aria-expanded', 'false');
     text('Tap LISTEN ON THIS DEVICE to hear YouTube directly.');
     if (player) { try { player.pauseVideo(); } catch (_) {} }
     render();
   };
   $('musicCompact').onclick = () => {
-    const compact = panel.classList.toggle('compact');
-    $('musicCompact').textContent = compact ? '+' : '−';
-    $('musicCompact').setAttribute('aria-label', compact ? 'Expand music controls' : 'Minimize music controls');
+    setCompact(!panel.classList.contains('compact'));
     keepPanelInView();
   };
   $('musicListen').onclick = () => {
