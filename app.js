@@ -568,6 +568,18 @@ let skinIndex = 0;
 let selectedSkin = SKINS[skinIndex];
 const previewCanvas = document.getElementById("previewCanvas");
 const pCtx = previewCanvas.getContext("2d");
+const previewLoading = document.getElementById("previewLoading");
+const previewError = document.getElementById("previewError");
+
+function updatePickerLoadState() {
+  const image = PICKER_PORTRAITS[selectedSkin]?.image;
+  const ready = !!(image && image.complete && image.naturalWidth && image.naturalHeight);
+  const failed = !image || (image.complete && !ready);
+  previewCanvas.hidden = !ready;
+  previewLoading.hidden = ready || failed;
+  previewError.hidden = !failed;
+  return ready;
+}
 const skinLabel = document.getElementById("skinLabel");
 const joinCodeInput = document.getElementById("joinCodeInput");
 const menuStatus = document.getElementById("menuStatus");
@@ -577,6 +589,7 @@ function updatePreviewLabel() {
   selectedSkin = avatar.id;
   skinLabel.textContent = avatar.name.toUpperCase();
   previewCanvas.setAttribute("aria-label", `${avatar.name} avatar preview`);
+  updatePickerLoadState();
 }
 updatePreviewLabel();
 
@@ -660,8 +673,6 @@ const menuScreen = document.getElementById("menu-screen");
 const loadingScreen = document.getElementById("loading-screen");
 const loadingTitle = document.getElementById("loadingTitle");
 const loadingDetail = document.getElementById("loadingDetail");
-const loadingCanvas = document.getElementById("loadingCanvas");
-const loadingCtx = loadingCanvas.getContext("2d");
 let pendingRoomAttempt = null;
 
 function beginRoomAttempt(kind, code = "") {
@@ -1428,7 +1439,7 @@ function drawEnvironment(ctx, width, height) {
   ctx.restore();
 }
 
-function drawPickerPortrait(skin, time, offsetX = 0, offsetY = 0, size = 1, opacity = 1) {
+function drawPickerPortrait(skin, offsetX = 0, offsetY = 0, size = 1, opacity = 1) {
   pCtx.save();
   pCtx.globalAlpha = opacity;
   pCtx.translate(48 + offsetX, 86 + offsetY);
@@ -1442,9 +1453,6 @@ function drawPickerPortrait(skin, time, offsetX = 0, offsetY = 0, size = 1, opac
     const width = 82 * cropWidth / cropHeight;
     pCtx.drawImage(image, x, y, cropWidth, cropHeight,
       (96 - width) / 2, 4, width, 82);
-  } else {
-    pCtx.translate(48, 68);
-    drawPixelSprite(pCtx, skin, { facing: 1, scale: 4.35, time });
   }
   pCtx.restore();
 }
@@ -1457,28 +1465,23 @@ function renderLoop(time = 0) {
     pCtx.scale(previewCanvas.width / 96, previewCanvas.height / 96);
     pCtx.imageSmoothingEnabled = false;
     if (pickerTransition && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) pickerTransition = null;
-    if (pickerTransition) {
+    const portraitReady = updatePickerLoadState();
+    if (!portraitReady) {
+      // Start a fresh transition only after the selected still is available.
+      if (pickerTransition) pickerTransition.start = null;
+    } else if (pickerTransition) {
       if (pickerTransition.start === null) pickerTransition.start = time;
       const progress = Math.max(0, Math.min(1, (time - pickerTransition.start) / PICKER_TRANSITION_MS));
       const ease = 1 - Math.pow(1 - progress, 3);
       const direction = pickerTransition.direction;
-      drawPickerPortrait(pickerTransition.previous, time, -direction * 15 * ease, 0, 1 - 0.04 * ease, 1 - ease);
-      drawPickerPortrait(selectedSkin, time, direction * 15 * (1 - ease), 4 * (1 - ease),
+      drawPickerPortrait(pickerTransition.previous, -direction * 15 * ease, 0, 1 - 0.04 * ease, 1 - ease);
+      drawPickerPortrait(selectedSkin, direction * 15 * (1 - ease), 4 * (1 - ease),
         0.94 + 0.06 * ease + 0.02 * Math.sin(Math.PI * progress), ease);
       if (progress >= 1) pickerTransition = null;
     } else {
-      drawPickerPortrait(selectedSkin, time);
+      drawPickerPortrait(selectedSkin);
     }
     pCtx.restore();
-  }
-
-  if (pendingRoomAttempt && !loadingScreen.hidden) {
-    loadingCtx.clearRect(0, 0, loadingCanvas.width, loadingCanvas.height);
-    loadingCtx.save();
-    loadingCtx.translate(64, 98);
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    drawPixelSprite(loadingCtx, selectedSkin, { scale: 5, time: reducedMotion ? 0 : time });
-    loadingCtx.restore();
   }
 
   // Render Lobby Room

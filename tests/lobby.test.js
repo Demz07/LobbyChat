@@ -323,7 +323,7 @@ test('Girl idle uses all nine supplied frames in order', () => {
   }
 });
 
-test('idle animation time reaches fallback preview and room characters', () => {
+test('idle and walk animation time still reaches room characters', () => {
   const {run, sandbox, element} = loadApp();
   const calls = []; sandbox.calls = calls;
   run(`drawPixelSprite = (_ctx, skin, options) => calls.push({ skin, ...options });
@@ -334,11 +334,11 @@ test('idle animation time reaches fallback preview and room characters', () => {
     renderLoop(900);
     localPlayer.tx = 150;
     renderLoop(1050);`);
-  assert.equal(calls[0].time, 450);
-  assert.equal(calls[1].time, 900);
-  assert.equal(calls[1].moving, false);
-  assert.equal(calls[2].time, 1050);
-  assert.equal(calls[2].moving, true);
+  assert.equal(calls.length, 2); // Picker never draws an animated fallback.
+  assert.equal(calls[0].time, 900);
+  assert.equal(calls[0].moving, false);
+  assert.equal(calls[1].time, 1050);
+  assert.equal(calls[1].moving, true);
 });
 
 test('Boy walk uses all nine supplied east-facing frames and mirrors west', () => {
@@ -518,15 +518,35 @@ test('room sprites share a foot baseline with Nightwave shorter than both girls 
   assert.ok(girl[8] > 19 * 11 / 15 * 10); // larger than the previous room size
 });
 
-test('picker uses a larger centered preview for both characters', () => {
-  const {run, sandbox} = loadApp();
-  const calls = []; sandbox.calls = calls;
-  run(`drawPixelSprite = (_ctx, skin, options) => calls.push({skin, ...options});
-    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
-    renderLoop(100); skinIndex = 1; updatePreviewLabel(); renderLoop(200);`);
-  assert.deepEqual(calls.map(c => c.skin), ['boy', 'girl']);
-  assert.equal(calls[0].scale, 4.35);
-  assert.equal(calls[1].scale, 4.35);
+test('picker shows dots while a still loads, handles failure, and never draws animated fallbacks', () => {
+  const {run, sandbox, element} = loadApp();
+  const sprites = [], portraits = []; sandbox.sprites = sprites; sandbox.portraits = portraits;
+  run(`drawPixelSprite = (...args) => sprites.push(args); pCtx.drawImage = (...args) => portraits.push(args[0].src);
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none'; renderLoop(100);`);
+  assert.equal(element('previewCanvas').hidden, true);
+  assert.equal(element('previewLoading').hidden, false);
+  assert.equal(element('previewError').hidden, true);
+  assert.deepEqual(sprites, []); assert.deepEqual(portraits, []);
+  run(`boyPreviewImage.complete = true; boyPreviewImage.naturalWidth = 1254; boyPreviewImage.naturalHeight = 1254; renderLoop(200); renderLoop(900);`);
+  assert.equal(element('previewCanvas').hidden, false);
+  assert.equal(element('previewLoading').hidden, true);
+  assert.equal(element('previewError').hidden, true);
+  assert.deepEqual(portraits, ['assets/boy-preview.png', 'assets/boy-preview.png']);
+  element('nextSkinBtn').onclick();
+  assert.equal(element('previewCanvas').hidden, true);
+  assert.equal(element('previewLoading').hidden, false);
+  run('renderLoop(1200); girlPreviewImage.complete = true; renderLoop(1300)');
+  assert.equal(element('previewLoading').hidden, true);
+  assert.equal(element('previewError').hidden, false);
+  assert.equal(element('previewCanvas').hidden, true);
+  assert.deepEqual(sprites, []);
+  run('girlPreviewImage.naturalWidth = 1230; girlPreviewImage.naturalHeight = 1278; renderLoop(1400)');
+  assert.equal(element('previewCanvas').hidden, false);
+  assert.equal(element('previewError').hidden, true);
+  assert.equal(run('pickerTransition.start'), 1400);
+  assert.deepEqual(sprites, []);
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /id="previewLoading"[^>]*role="status"[^>]*aria-label="Loading character image"[^>]*><span><\/span><span><\/span><span><\/span>/);
 });
 
 test('picker uses both supplied portraits separately from room sprites', () => {
@@ -696,7 +716,7 @@ test('guest sends and receives emotes through the host', async () => {
   handlers.data({type:'emote', peerId:'missing', emote:'heart'});
 });
 
-test('creating a room shows an animated loader until the peer opens', async () => {
+test('creating a room shows a three-dot loader without an animated character until the peer opens', async () => {
   const {run, sandbox, element} = loadApp();
   const handlers = {}, timers = [], cleared = [];
   let created = 0;
@@ -711,8 +731,10 @@ test('creating a room shows an animated loader until the peer opens', async () =
   assert.equal(created, 1);
   const draws = []; sandbox.draws = draws;
   run(`drawPixelSprite = (_ctx, skin, options) => draws.push({skin, ...options}); renderLoop(450)`);
-  assert.equal(draws[0].skin, 'boy');
-  assert.equal(draws[0].time, 450);
+  assert.deepEqual(draws, []);
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.doesNotMatch(html, /id="loadingCanvas"/);
+  assert.match(html, /class="loading-dots" aria-hidden="true"><span><\/span><span><\/span><span><\/span>/);
   handlers.open('host');
   assert.equal(element('loading-screen').hidden, true);
   assert.equal(element('room-screen').style.display, 'flex');
