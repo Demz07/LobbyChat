@@ -21,11 +21,104 @@ function loadApp(options = {}) {
   const window = { location: { search: '', pathname: '/', origin: 'https://example.test' }, history: { replaceState() {} }, addEventListener() {}, innerWidth: 400 };
   Object.assign(window, options.window);
   Object.assign(document, options.document);
-  const sandbox = { document, window, navigator: {}, URLSearchParams, Image: class { constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; } }, ResizeObserver: class { observe() {} }, requestAnimationFrame() {}, setTimeout() {}, clearTimeout() {}, console, Math };
+  const sandbox = { document, window, navigator: {}, URLSearchParams, Image: class { constructor() { this.complete = false; this.naturalWidth = 0; this.naturalHeight = 0; this.listeners = {}; } set src(value) { this._src = value; if (!this.naturalWidth) this.complete = false; } get src() { return this._src; } addEventListener(type, fn) { (this.listeners[type] ||= new Set()).add(fn); } removeEventListener(type, fn) { this.listeners[type]?.delete(fn); } dispatch(type) { for (const fn of [...(this.listeners[type] || [])]) fn(); } }, ResizeObserver: class { observe() {} }, requestAnimationFrame() {}, setTimeout: options.setTimeout || (() => {}), clearTimeout: options.clearTimeout || (() => {}), console, Math };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync('app.js', 'utf8'), sandbox);
+  if (!options.startupPending) vm.runInContext('finishStartup()', sandbox);
   return { sandbox, element, run: code => vm.runInContext(code, sandbox) };
 }
+
+test('startup tracks every local character, portrait, room and emote image exactly once', () => {
+  const {run, element} = loadApp({startupPending:true});
+  const files = [];
+  function collect(dir) { for (const entry of fs.readdirSync(dir, {withFileTypes:true})) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) collect(path); else if (path.endsWith('.png') && path !== 'assets/favicon.png') files.push(path);
+  } }
+  collect('assets');
+  const assets = Array.from(run('startupAssets'), image => image.src);
+  assert.deepEqual(assets.slice().sort(), files.sort());
+  assert.equal(new Set(assets).size, assets.length);
+  assert.equal(element('startupPercent').textContent, '0%');
+  assert.equal(element('startupProgress')['aria-valuenow'], '0');
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /id="app-mount" hidden/);
+  assert.match(html, /id="startupProgress"[^>]*role="progressbar"/);
+  run(`startupAssets[0].complete = true; startupAssets[0].naturalWidth = startupAssets[0].naturalHeight = 256; startupAssets[0].dispatch('load'); startupAssets[0].dispatch('load');`);
+  const percent = Math.floor(100 / assets.length);
+  assert.equal(element('startupPercent').textContent, `${percent}%`);
+  assert.equal(element('startupFill').style.width, `${percent}%`);
+  assert.equal(element('startupWalker').style.left, `${percent}%`);
+  assert.equal(element('startupWalker').style.transform, `translateX(-${percent}%)`);
+  assert.equal(run('startupComplete'), false);
+  run(`startupAssets.slice(1).forEach(image => { image.complete = true; image.naturalWidth = image.naturalHeight = 256; image.dispatch('load'); });`);
+  assert.equal(element('startupProgress')['aria-valuenow'], '100');
+  assert.equal(element('startupScreen').hidden, true);
+  assert.equal(element('app-mount').hidden, false);
+  assert.equal(run('startupComplete'), true);
+});
+
+test('startup walks through right-facing Nightwave frames and respects reduced motion', () => {
+  let reduced = false;
+  const {run, sandbox} = loadApp({startupPending:true, window:{matchMedia:q => ({matches:q.includes('reduced-motion') && reduced})}, document:{body:{classList:{toggle(){}}}}});
+  const frames = []; sandbox.frames = frames;
+  run(`startupCtx.drawImage = image => frames.push(image.src);
+    boyWalkFrames.forEach(image => {image.complete = true; image.naturalWidth = image.naturalHeight = 256;});
+    for (let i = 0; i < 10; i++) drawStartupWalker(i * BOY_WALK_FRAME_MS);`);
+  assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0].map(i => `assets/frames/boy/walk-${i}.png`));
+  reduced = true; run('drawStartupWalker(440)');
+  assert.equal(frames.at(-1), 'assets/frames/boy/walk-0.png');
+});
+
+test('startup failures offer retry without claiming completion, and a successful retry opens the app', () => {
+  const {run, element} = loadApp({startupPending:true});
+  run(`startupAssets.forEach((image, i) => { image.complete = true; image.naturalWidth = image.naturalHeight = i ? 256 : 0; image.dispatch(i ? 'load' : 'error'); });`);
+  assert.equal(run('startupComplete'), false);
+  assert.equal(element('startupActions').hidden, false);
+  assert.match(element('startupDetail').textContent, /1 image could not load/);
+  assert.notEqual(element('startupProgress')['aria-valuenow'], '100');
+  element('startupRetry').onclick();
+  assert.equal(element('startupActions').hidden, true);
+  run(`startupAssets[0].complete = true; startupAssets[0].naturalWidth = startupAssets[0].naturalHeight = 256; startupAssets[0].dispatch('load');`);
+  assert.equal(run('startupComplete'), true);
+  assert.equal(element('app-mount').hidden, false);
+});
+
+test('startup timeout allows continuing and ignores late events', () => {
+  let timeout; let cleared = 0;
+  const {run, element} = loadApp({startupPending:true, setTimeout:fn => {timeout = fn; return 1;}, clearTimeout:() => cleared++});
+  timeout();
+  assert.equal(element('startupActions').hidden, false);
+  assert.match(element('startupDetail').textContent, /taking too long/);
+  run(`startupAssets[0].complete = true; startupAssets[0].naturalWidth = startupAssets[0].naturalHeight = 256; startupAssets[0].dispatch('load');`);
+  assert.equal(element('startupPercent').textContent, '0%');
+  element('startupContinue').onclick();
+  assert.equal(run('startupComplete'), true);
+  assert.equal(element('app-mount').hidden, false);
+  assert.ok(cleared > 0);
+});
+
+test('room attempts fail gracefully if the asynchronously loaded connection service is not ready', async () => {
+  const {element} = loadApp();
+  await element('create1v1Btn').onclick();
+  assert.equal(element('loading-screen').hidden, true);
+  assert.equal(element('menu-screen').style.display, 'flex');
+  assert.equal(element('menuStatus').textContent, 'CONNECTION SERVICE NOT READY. TRY AGAIN.');
+  element('joinCodeInput').value = 'ABCD';
+  await element('joinBtn').onclick();
+  assert.equal(element('menuStatus').textContent, 'CONNECTION SERVICE NOT READY. TRY AGAIN.');
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /peerjs[^>]+async/);
+});
+
+test('portrait orientation prompt waits until startup is finished', () => {
+  const media = {matches:true, addEventListener() {}};
+  const {run, element} = loadApp({startupPending:true, window:{matchMedia:() => media, screen:{orientation:{type:'portrait-primary', addEventListener(){}}}}, document:{body:{classList:{toggle(){}}}}});
+  assert.equal(element('orientationPrompt').hidden, true);
+  run('finishStartup()');
+  assert.equal(element('orientationPrompt').hidden, false);
+  assert.equal(element('app-mount').inert, true);
+});
 
 test('the selected rooms and six characters are available', () => {
   const {run} = loadApp();
