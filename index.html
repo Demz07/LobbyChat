@@ -9,9 +9,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=vinyl1" />
+    <link rel="stylesheet" href="style.css?v=pickerstill1" />
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <script src="app.js?v=narutorightv2" defer></script>
+    <script src="app.js?v=pickerstill1" defer></script>
     <script src="music.js?v=vinyl1" defer></script>
   </head>
   <body>
@@ -63,7 +63,7 @@
             <section class="avatar-box" aria-label="Choose your character">
               <div class="section-heading"><span>01 / YOUR CHARACTER</span><span class="section-note">PICK YOUR LOOK</span></div>
               <div class="avatar-card">
-                <div class="avatar-stage"><span class="preview-label" aria-hidden="true">YOUR AVATAR</span><canvas id="previewCanvas" width="192" height="192" aria-label="Nightwave avatar preview"></canvas><span class="preview-caption" aria-hidden="true">READY TO HANG OUT</span></div>
+                <div class="avatar-stage"><span class="preview-label" aria-hidden="true">YOUR AVATAR</span><canvas id="previewCanvas" width="192" height="192" aria-label="Nightwave avatar preview" hidden></canvas><div id="previewLoading" class="preview-loading loading-dots" role="status" aria-label="Loading character image"><span></span><span></span><span></span></div><p id="previewError" class="preview-error" role="status" hidden>IMAGE UNAVAILABLE</p><span class="preview-caption" aria-hidden="true">READY TO HANG OUT</span></div>
                 <div class="avatar-details">
                   <div class="character-label-row"><span class="field-label">CHARACTER</span><button id="randomSkinBtn" class="random-skin-btn" type="button" aria-label="Choose a random character" title="Choose a random character"><span class="random-sparkle" aria-hidden="true">✦</span> RANDOM</button></div>
                   <div class="skin-selector">
@@ -99,11 +99,6 @@
 
         <section id="loading-screen" class="loading-screen" aria-live="polite" aria-atomic="true" hidden>
           <div class="loading-content">
-            <div class="loading-art" aria-hidden="true">
-              <span class="loading-sparkle sparkle-one">✦</span>
-              <canvas id="loadingCanvas" width="128" height="128"></canvas>
-              <span class="loading-sparkle sparkle-two">✦</span>
-            </div>
             <div class="loading-eyebrow">JUST A MOMENT</div>
             <h2 id="loadingTitle">PREPARING YOUR ROOM</h2>
             <p id="loadingDetail">Finding a cozy spot for you</p>
