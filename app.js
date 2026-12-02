@@ -216,7 +216,7 @@ const narutoIdleFrames = Array.from({ length: 9 }, (_, index) => {
 });
 const narutoWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
-  image.src = `assets/frames/naruto/walk-right-${index}.png`;
+  image.src = `assets/frames/naruto/walk-right-v2-${index}.png`;
   return image;
 });
 const narutoWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
