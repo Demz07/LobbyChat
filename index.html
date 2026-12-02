@@ -9,12 +9,28 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=pickerstill1" />
-    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-    <script src="app.js?v=narutorightreverse1" defer></script>
+    <link rel="stylesheet" href="style.css?v=startupload1" />
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" async></script>
+    <script src="app.js?v=startupload1" defer></script>
     <script src="music.js?v=vinyl1" defer></script>
   </head>
   <body>
+    <section id="startupScreen" class="startup-screen" aria-labelledby="startupTitle">
+      <div class="startup-card">
+        <div class="startup-brand"><span aria-hidden="true">✦</span> lofi<span>chat</span></div>
+        <p class="startup-eyebrow">A LITTLE SPACE TO CONNECT</p>
+        <h1 id="startupTitle">Getting your room ready<span class="startup-ellipsis">...</span></h1>
+        <p id="startupDetail" class="startup-detail" role="status" aria-live="polite">Loading the artwork</p>
+        <div class="startup-path" aria-hidden="true">
+          <div id="startupWalker" class="startup-walker"><canvas id="startupCanvas" width="88" height="108"></canvas></div>
+          <div class="startup-track"><div id="startupFill" class="startup-fill"></div></div>
+        </div>
+        <div class="startup-progress-row"><span>LOADING ASSETS</span><span id="startupPercent">0%</span></div>
+        <div id="startupProgress" class="sr-only" role="progressbar" aria-label="Loading visual assets" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        <noscript><p class="startup-detail">JavaScript is required to load LofiChat.</p></noscript>
+        <div id="startupActions" class="startup-actions" hidden><button id="startupRetry" class="btn-pixel primary" type="button">RETRY</button><button id="startupContinue" class="btn-pixel" type="button">CONTINUE ANYWAY</button></div>
+      </div>
+    </section>
     <section id="orientationPrompt" class="orientation-prompt" role="dialog" aria-modal="true" aria-labelledby="orientationTitle" aria-describedby="orientationHelp" tabindex="-1" hidden>
       <div class="orientation-card">
         <div class="orientation-icon" aria-hidden="true"><span>↻</span></div>
@@ -31,7 +47,7 @@
       <button id="returnTabBtn" class="btn-pixel primary">RETURN TO TAB</button>
     </div>
 
-    <div id="app-mount">
+    <div id="app-mount" hidden>
       <div id="pixel-window">
         <header id="win-header">
           <div class="header-left" id="menu-header-info">

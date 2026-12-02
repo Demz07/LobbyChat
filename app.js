@@ -7,6 +7,7 @@ const portraitContinueBtn = document.getElementById("portraitContinueBtn");
 const orientationAppMount = document.getElementById("app-mount");
 const coarsePointer = window.matchMedia?.("(pointer: coarse)");
 const portraitViewport = window.matchMedia?.("(orientation: portrait)");
+let startupComplete = false;
 let portraitDismissed = false;
 let lockedLandscape = false;
 let orientationPreviousFocus = null;
@@ -25,7 +26,7 @@ function updateOrientationPrompt() {
   const portrait = physicalPortrait();
   document.body.classList.toggle("mobile-landscape", mobile && !portrait);
   if (!mobile || !portrait) portraitDismissed = false;
-  const show = mobile && portrait && !portraitDismissed;
+  const show = startupComplete && mobile && portrait && !portraitDismissed;
   const wasHidden = orientationPrompt.hidden;
   orientationPrompt.hidden = !show;
   orientationAppMount.inert = show;
@@ -769,7 +770,7 @@ async function startHost(mode) {
     if (pendingRoomAttempt !== attempt) return;
     activePeer = attempt.peer = new Peer(hostPeerId, peerConfig);
   } catch (_) {
-    failRoomAttempt(attempt, "COULD NOT CREATE ROOM. TRY AGAIN.");
+    failRoomAttempt(attempt, typeof Peer === "undefined" ? "CONNECTION SERVICE NOT READY. TRY AGAIN." : "COULD NOT CREATE ROOM. TRY AGAIN.");
     return;
   }
 
@@ -914,7 +915,7 @@ document.getElementById("joinBtn").onclick = async () => {
     if (pendingRoomAttempt !== attempt) return;
     activePeer = attempt.peer = new Peer(peerConfig);
   } catch (_) {
-    failRoomAttempt(attempt, "COULD NOT CONNECT. TRY AGAIN.");
+    failRoomAttempt(attempt, typeof Peer === "undefined" ? "CONNECTION SERVICE NOT READY. TRY AGAIN." : "COULD NOT CONNECT. TRY AGAIN.");
     return;
   }
 
@@ -1414,6 +1415,113 @@ const roomImages = Object.fromEntries(Object.entries(ENVIRONMENTS).map(([id, con
   image.src = config.src;
   return [id, image];
 }));
+// The startup loader tracks the actual images already used by the app, not a
+// simulated timer. Shared image objects are counted only once.
+const startupAssets = [...new Set([
+  ...Object.values(emoteImages), ...boyIdleFrames, ...boyWalkFrames,
+  ...girlIdleFrames, ...girlWalkFrames, ...girlWalkLeftFrames,
+  ...mintwaveIdleFrames, ...mintwaveWalkFrames, ...mintwaveWalkLeftFrames,
+  ...starwaveIdleFrames, ...starwaveWalkFrames, ...starwaveWalkLeftFrames,
+  ...narutoIdleFrames, ...narutoWalkRightFrames, ...narutoWalkLeftFrames,
+  ...hinataIdleFrames, ...hinataWalkRightFrames, ...hinataWalkLeftFrames,
+  ...Object.values(characterImages), ...Object.values(PICKER_PORTRAITS).map(portrait => portrait.image),
+  ...Object.values(roomImages),
+])];
+const startupScreen = document.getElementById("startupScreen");
+const startupCanvas = document.getElementById("startupCanvas");
+const startupCtx = startupCanvas.getContext("2d");
+const startupWalker = document.getElementById("startupWalker");
+const startupFill = document.getElementById("startupFill");
+const startupPercent = document.getElementById("startupPercent");
+const startupProgress = document.getElementById("startupProgress");
+const startupDetail = document.getElementById("startupDetail");
+const startupActions = document.getElementById("startupActions");
+let startupGeneration = 0;
+let startupTimer = null;
+let startupCleanup = [];
+
+function cancelStartupWatch() {
+  startupGeneration++;
+  clearTimeout(startupTimer);
+  startupTimer = null;
+  startupCleanup.forEach(cleanup => cleanup());
+  startupCleanup = [];
+}
+function finishStartup() {
+  if (startupComplete) return;
+  cancelStartupWatch();
+  startupComplete = true;
+  startupScreen.hidden = true;
+  orientationAppMount.hidden = false;
+  updateOrientationPrompt();
+}
+function setStartupProgress(loaded, total) {
+  const percent = total ? Math.floor(loaded * 100 / total) : 100;
+  startupFill.style.width = `${percent}%`;
+  startupWalker.style.left = `${percent}%`;
+  // Keep the walker inside the bar at both ends.
+  startupWalker.style.transform = `translateX(-${percent}%)`;
+  startupPercent.textContent = `${percent}%`;
+  startupProgress.setAttribute("aria-valuenow", String(percent));
+}
+function startAssetLoading(retry = false) {
+  cancelStartupWatch();
+  const generation = startupGeneration;
+  const pending = new Set(startupAssets);
+  const failed = new Set();
+  let loaded = 0;
+  startupActions.hidden = true;
+  startupDetail.textContent = "Loading the artwork";
+  setStartupProgress(0, startupAssets.length);
+  function update() {
+    setStartupProgress(loaded, startupAssets.length);
+    if (pending.size) return;
+    if (failed.size) {
+      startupDetail.textContent = `${failed.size} image${failed.size === 1 ? "" : "s"} could not load. Retry or continue with missing artwork.`;
+      startupActions.hidden = false;
+      cancelStartupWatch();
+    } else finishStartup();
+  }
+  startupTimer = setTimeout(() => {
+    if (generation !== startupGeneration) return;
+    startupDetail.textContent = "Some images are taking too long. Retry or continue with missing artwork.";
+    startupActions.hidden = false;
+    cancelStartupWatch();
+  }, 15000);
+  for (const image of startupAssets) {
+    if (retry && !(image.complete && image.naturalWidth && image.naturalHeight)) image.src = image.src;
+    const settle = success => {
+      if (generation !== startupGeneration || !pending.has(image)) return;
+      pending.delete(image);
+      if (success) loaded++; else failed.add(image);
+      update();
+    };
+    const onLoad = () => settle(!!(image.naturalWidth && image.naturalHeight));
+    const onError = () => settle(false);
+    image.addEventListener("load", onLoad);
+    image.addEventListener("error", onError);
+    startupCleanup.push(() => { image.removeEventListener("load", onLoad); image.removeEventListener("error", onError); });
+    if (image.complete) settle(!!(image.naturalWidth && image.naturalHeight));
+  }
+  if (!startupAssets.length) update();
+}
+document.getElementById("startupRetry").onclick = () => startAssetLoading(true);
+document.getElementById("startupContinue").onclick = finishStartup;
+startAssetLoading();
+
+// Animate only the supplied right-facing walk; its position tracks real progress.
+function drawStartupWalker(time) {
+  startupCtx.clearRect(0, 0, startupCanvas.width, startupCanvas.height);
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const index = reducedMotion ? 0 : Math.floor(Math.max(0, time) / BOY_WALK_FRAME_MS) % boyWalkFrames.length;
+  const frame = boyWalkFrames[index];
+  const image = frame.complete && frame.naturalWidth && frame.naturalHeight ? frame :
+    boyWalkFrames.find(candidate => candidate.complete && candidate.naturalWidth && candidate.naturalHeight);
+  if (!image) return;
+  startupCtx.imageSmoothingEnabled = false;
+  startupCtx.drawImage(image, 61, 8, 135, 236, 16, 10, 56, 98);
+}
+
 // Network positions are fractions of room width, so players stay visible
 // when a desktop and phone have differently sized landscape scenes.
 function toRoomX(x) { return canvas.width ? x / canvas.width : 0.5; }
@@ -1459,6 +1567,7 @@ function drawPickerPortrait(skin, offsetX = 0, offsetY = 0, size = 1, opacity = 
 }
 
 function renderLoop(time = 0) {
+  if (!startupComplete) drawStartupWalker(time);
   // Portraits slide gently like a carousel, with a small pop on arrival.
   if (menuScreen.style.display !== "none") {
     pCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
