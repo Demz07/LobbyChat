@@ -216,7 +216,8 @@ const narutoIdleFrames = Array.from({ length: 9 }, (_, index) => {
 });
 const narutoWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
-  image.src = `assets/frames/naruto/walk-right-v2-${index}.png`;
+  // Play the supplied right-walk sequence backwards without mirroring the art.
+  image.src = `assets/frames/naruto/walk-right-v2-${8 - index}.png`;
   return image;
 });
 const narutoWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {

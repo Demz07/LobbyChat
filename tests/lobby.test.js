@@ -1343,21 +1343,21 @@ test('Naruto uses all supplied idle frames in order and when left walk frames ar
 test('Naruto uses the supplied right walk frames without mirroring and falls back to idle while frames load', () => {
   const {run, sandbox} = loadApp();
   const hashes = [
-    'f0b829574f292ccba078336e72ac5fecff6a47ff3193ed1fe93ca7762fdd19d4',
-    '5afffbe21d6fb016a10ab956501bd6ebde171750a2fa5ff43382d71a7af0ff3a',
-    'f9f89211293094660b27f4730e81a10d12e731f56fd486f994b91c5f9e5b7155',
-    '4d426818f2a4eb325c0799832c8b5e1325c658bea97accd68ba40b24644d03ed',
-    '03e240168201f678215bd0e68678b4fb8b1db6720586986de505af8de0910997',
-    'e93eda41b673c229e142468fd2cd3f796a2082081c774a6258fd384158b5b48a',
-    '6baeea4cb3faef910e1c9ac3f7ff8439b280139d63159f92e71d7154ac55ba84',
-    '4f6c47e6fd2a8876e108a96dd137863bc490ac239eddecff5cc5ddf18f572650',
     '3345cd41172e93150e25a90e43e16d0df81f70b0c08fcb465e28a5658e0e684f',
+    '4f6c47e6fd2a8876e108a96dd137863bc490ac239eddecff5cc5ddf18f572650',
+    '6baeea4cb3faef910e1c9ac3f7ff8439b280139d63159f92e71d7154ac55ba84',
+    'e93eda41b673c229e142468fd2cd3f796a2082081c774a6258fd384158b5b48a',
+    '03e240168201f678215bd0e68678b4fb8b1db6720586986de505af8de0910997',
+    '4d426818f2a4eb325c0799832c8b5e1325c658bea97accd68ba40b24644d03ed',
+    'f9f89211293094660b27f4730e81a10d12e731f56fd486f994b91c5f9e5b7155',
+    '5afffbe21d6fb016a10ab956501bd6ebde171750a2fa5ff43382d71a7af0ff3a',
+    'f0b829574f292ccba078336e72ac5fecff6a47ff3193ed1fe93ca7762fdd19d4',
   ];
   for (let i = 0; i < 9; i++) {
-    const png = fs.readFileSync(`assets/frames/naruto/walk-right-v2-${i}.png`);
+    const png = fs.readFileSync(`assets/frames/naruto/walk-right-v2-${8 - i}.png`);
     assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
     assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
-    assert.equal(run(`narutoWalkRightFrames[${i}].src`), `assets/frames/naruto/walk-right-v2-${i}.png`);
+    assert.equal(run(`narutoWalkRightFrames[${i}].src`), `assets/frames/naruto/walk-right-v2-${8 - i}.png`);
   }
   const calls = [], scales = []; sandbox.calls = calls; sandbox.scales = scales;
   run(`narutoIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256; });
@@ -1371,7 +1371,7 @@ test('Naruto uses the supplied right walk frames without mirroring and falls bac
     narutoWalkRightFrames[0].complete = true;
     for (const time of [0, 109, 110, 989, 990]) drawPixelSprite(recorder, 'naruto', {time, moving:true, facing:1, scale:10});`);
   for (let i = 0; i < 10; i++) {
-    assert.equal(calls[i][0].src, `assets/frames/naruto/walk-right-v2-${i % 9}.png`);
+    assert.equal(calls[i][0].src, `assets/frames/naruto/walk-right-v2-${8 - (i % 9)}.png`);
     assert.deepEqual(Array.from(calls[i].slice(1,5)), [64, 0, 126, 253]);
     assert.deepEqual(Array.from(calls[i].slice(1)), Array.from(calls[0].slice(1)));
     assert.ok(Math.abs(calls[i][6] + calls[i][8] - 40) < 1e-9);
@@ -1382,10 +1382,10 @@ test('Naruto uses the supplied right walk frames without mirroring and falls bac
   assert.equal(calls[11][0].src, 'assets/frames/naruto/idle-0.png');
   assert.equal(calls[12][0].src, 'assets/frames/naruto/idle-0.png');
   assert.deepEqual(Array.from(calls[11].slice(1)), Array.from(calls[0].slice(1)));
-  assert.deepEqual(calls.slice(13).map(call => call[0].src), [0,0,1,8,0].map(i => `assets/frames/naruto/walk-right-v2-${i}.png`));
+  assert.deepEqual(calls.slice(13).map(call => call[0].src), [0,0,1,8,0].map(i => `assets/frames/naruto/walk-right-v2-${8 - i}.png`));
 });
 
-test('Naruto uses the new right-walk frames in order while actually moving', () => {
+test('Naruto uses the right-walk frames in reverse order while actually moving', () => {
   const {run, sandbox} = loadApp(); const draws = []; sandbox.draws = draws;
   run(`canvas.width = 900; canvas.height = 500;
     [narutoIdleFrames, narutoWalkRightFrames, narutoWalkLeftFrames].forEach(frames => frames.forEach(image => {
@@ -1397,7 +1397,7 @@ test('Naruto uses the new right-walk frames in order while actually moving', () 
     naruto.tx = naruto.x - 40; naruto.update(); naruto.draw(ctx, 1120);
     naruto.tx = naruto.x; naruto.draw(ctx, 1136);`);
   const frames = draws.slice(0,70).filter((src, i, all) => i === 0 || src !== all[i - 1]);
-  assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0,1].map(i => `assets/frames/naruto/walk-right-v2-${i}.png`));
+  assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0,1].map(i => `assets/frames/naruto/walk-right-v2-${8 - i}.png`));
   assert.match(draws[70], /naruto\/walk-left-/);
   assert.match(draws[71], /naruto\/idle-/);
 });
@@ -1467,7 +1467,7 @@ test('Naruto stays slightly taller in idle, both walks and portrait fallback', (
     drawPixelSprite(recorder, 'hinata', {scale:10});`);
   const [idle, right, left, fallback, hinata] = calls;
   assert.match(idle[0].src, /idle-0/);
-  assert.match(right[0].src, /walk-right-v2-0/);
+  assert.match(right[0].src, /walk-right-v2-8/);
   assert.match(left[0].src, /walk-left-0/);
   assert.equal(fallback[0].src, 'assets/naruto.png');
   for (const draw of [idle, right, left, fallback]) {
