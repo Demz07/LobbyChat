@@ -124,6 +124,7 @@ const AVATARS = [
   { id: "starwave", name: "Starwave" },
   { id: "naruto", name: "Naruto" },
   { id: "hinata", name: "Hinata" },
+  { id: "neonwave", name: "Neonwave" },
 ];
 const SKINS = AVATARS.map(avatar => avatar.id);
 const EMOTE_NAMES = ["heart", "happy", "sad", "angry"];
@@ -249,6 +250,7 @@ const characterImages = {
   starwave: new Image(),
   naruto: new Image(),
   hinata: new Image(),
+  neonwave: new Image(),
 };
 // Mintwave keeps her original still for the picker and while frames load.
 characterImages.mintwave.src = "assets/mintwave.png";
@@ -257,6 +259,8 @@ characterImages.starwave.src = "assets/starwave.png";
 // The original stills remain in the picker and serve as animation fallbacks.
 characterImages.naruto.src = "assets/naruto.png";
 characterImages.hinata.src = "assets/hinata.png";
+// Neonwave uses the supplied still until dedicated animation frames arrive.
+characterImages.neonwave.src = "assets/neonwave.png";
 // Picker portraits are separate from the in-room sprites.
 const boyPreviewImage = new Image();
 boyPreviewImage.src = "assets/boy-preview.png";
@@ -269,6 +273,7 @@ const PICKER_PORTRAITS = {
   starwave: { image: characterImages.starwave, crop: [146, 11, 283, 580] },
   naruto: { image: characterImages.naruto, crop: [262, 13, 480, 1015] },
   hinata: { image: characterImages.hinata, crop: [542, 82, 1025, 1925] },
+  neonwave: { image: characterImages.neonwave, crop: [223, 18, 612, 988] },
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
@@ -339,7 +344,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
   ctx.save();
   // Only Nightwave mirrors the east-facing walk; the others use their own
   // left and right artwork without mirroring, including idle fallbacks.
-  const forwardStill = skin === "girl" || skin === "mintwave" || skin === "starwave" || skin === "naruto" || skin === "hinata";
+  const forwardStill = skin === "girl" || skin === "mintwave" || skin === "starwave" || skin === "naruto" || skin === "hinata" || skin === "neonwave";
   ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
   if (skin === "boy") {
@@ -376,6 +381,12 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const width = height * cropWidth / cropHeight;
       ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
     }
+  } else if (skin === "neonwave") {
+    // Keep the still front-facing during movement until animations are supplied.
+    const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS.neonwave.crop;
+    const height = 17 * scale;
+    const width = height * cropWidth / cropHeight;
+    ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
   } else if (skin === "mintwave") {
     // The union of idle and both walks includes the left-facing hair.
     // Keep the original canvas center, height and common foot baseline.

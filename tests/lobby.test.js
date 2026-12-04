@@ -120,11 +120,11 @@ test('portrait orientation prompt waits until startup is finished', () => {
   assert.equal(element('app-mount').inert, true);
 });
 
-test('the selected rooms and six characters are available', () => {
+test('the selected rooms and seven characters are available', () => {
   const {run} = loadApp();
-  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'hinata.png', 'lofi-night.png', 'lofi-sunset.png', 'mintwave.png', 'naruto.png', 'starwave.png']);
-  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave', 'starwave', 'naruto', 'hinata']);
-  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave'], ['starwave', 'Starwave'], ['naruto', 'Naruto'], ['hinata', 'Hinata']]);
+  assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'hinata.png', 'lofi-night.png', 'lofi-sunset.png', 'mintwave.png', 'naruto.png', 'neonwave.png', 'starwave.png']);
+  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave', 'starwave', 'naruto', 'hinata', 'neonwave']);
+  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave'], ['starwave', 'Starwave'], ['naruto', 'Naruto'], ['hinata', 'Hinata'], ['neonwave', 'Neonwave']]);
   assert.equal(run('characterImages.boy.src'), 'assets/frames/boy/idle-0.png');
   assert.equal(run('characterImages.girl.src'), 'assets/frames/girl/idle-0.png');
   assert.equal(run('characterImages.mintwave.src'), 'assets/mintwave.png');
@@ -156,7 +156,7 @@ test('character images render and invalid skins fall back to Boy', () => {
   run(`Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 64; image.naturalHeight = 96; });
     const recorder = { save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args), fillText() {} };
     SKINS.forEach(skin => drawPixelSprite(recorder, skin));`);
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 7);
   assert.equal(run('new Character("p", "P", "cat", 0, 0).skin'), 'boy');
 });
 
@@ -204,7 +204,12 @@ test('character chooser and chat controls remain functional', () => {
   assert.equal(run('selectedSkin'), 'hinata');
   assert.equal(element('previewCanvas')['aria-label'], 'Hinata avatar preview');
   element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'neonwave');
+  assert.equal(element('previewCanvas')['aria-label'], 'Neonwave avatar preview');
+  element('nextSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'boy');
+  element('prevSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'neonwave');
   element('prevSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'hinata');
   element('prevSkinBtn').onclick();
@@ -1327,7 +1332,7 @@ test('picker carousel changes selection immediately and slides both portraits be
 test('random character selects each alternative and never the current character', () => {
   const {run, element, sandbox} = loadApp();
   sandbox.Math = Object.create(Math);
-  for (const [random, expected] of [[0, 'girl'], [0.21, 'mintwave'], [0.41, 'starwave'], [0.61, 'naruto'], [0.99, 'hinata']]) {
+  for (const [random, expected] of [[0, 'girl'], [0.18, 'mintwave'], [0.35, 'starwave'], [0.51, 'naruto'], [0.68, 'hinata'], [0.99, 'neonwave']]) {
     run('skinIndex = 0; updatePreviewLabel();');
     sandbox.Math.random = () => random;
     element('randomSkinBtn').onclick();
@@ -1336,7 +1341,7 @@ test('random character selects each alternative and never the current character'
   }
   sandbox.Math.random = () => 0.99;
   element('randomSkinBtn').onclick();
-  assert.notEqual(run('selectedSkin'), 'hinata');
+  assert.notEqual(run('selectedSkin'), 'neonwave');
 });
 
 test('picker respects reduced motion, including preference changes mid-transition', () => {
@@ -1384,6 +1389,43 @@ test('Naruto and Hinata keep the supplied stills for picker and room, with a com
     assert.equal(preview[0].src, `assets/${skin}.png`);
     assert.deepEqual(Array.from(preview.slice(1, 5)), crop);
   }
+});
+
+test('Neonwave uses the same still in the picker, idle, and both movement directions', () => {
+  const {run, sandbox, element} = loadApp();
+  const png = fs.readFileSync('assets/neonwave.png');
+  assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), 'ef8de83c143036b40b66f60b9b741a432fa0a7c9a3f72407391bac9a95568eff');
+  assert.equal(png.readUInt32BE(16), 1024); assert.equal(png.readUInt32BE(20), 1024); assert.equal(png[25], 6);
+  const draws = [], scales = [], previews = []; sandbox.draws = draws; sandbox.scales = scales; sandbox.previews = previews;
+  element('previewCanvas').width = element('previewCanvas').height = 192;
+  run(`characterImages.neonwave.complete = true; characterImages.neonwave.naturalWidth = characterImages.neonwave.naturalHeight = 1024;
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (const options of [{time:0}, {time:300}, {moving:true, facing:1, time:400}, {moving:true, facing:-1, time:800}]) drawPixelSprite(recorder, 'neonwave', {...options, scale:10});
+    pCtx.drawImage = (...args) => previews.push(args);
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
+    skinIndex = SKINS.indexOf('neonwave'); updatePreviewLabel(); renderLoop(100); renderLoop(600);`);
+  assert.equal(draws.length, 4);
+  for (const draw of draws) {
+    assert.equal(draw[0].src, 'assets/neonwave.png');
+    assert.deepEqual(Array.from(draw.slice(1,5)), [223,18,612,988]);
+    assert.ok(Math.abs(draw[8] - 170) < 1e-9);
+    assert.ok(Math.abs(draw[6] + draw[8] - 40) < 1e-9);
+    assert.deepEqual(Array.from(draw.slice(1)), Array.from(draws[0].slice(1)));
+  }
+  assert.deepEqual(scales.map(scale => Array.from(scale)), [[1,1],[1,1],[1,1],[1,1]]);
+  assert.deepEqual(previews.map(draw => draw[0].src), ['assets/neonwave.png', 'assets/neonwave.png']);
+  assert.equal(element('skinLabel').textContent, 'NEONWAVE');
+  assert.equal(element('previewCanvas')['aria-label'], 'Neonwave avatar preview');
+  assert.ok(run('startupAssets.includes(characterImages.neonwave)'));
+});
+
+test('Neonwave is preserved in join messages and welcome snapshots', () => {
+  const {run, sandbox} = loadApp(); const messages = []; sandbox.messages = messages;
+  run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;
+    localPlayer = new Character('host', 'HOST', 'neonwave', 200, 100);
+    handleHostData({peer:'guest', open:true, send:m=>messages.push(m)}, {type:'join', name:'GUEST', skin:'neonwave', x:0.5});`);
+  assert.equal(run('remotePlayers.guest.skin'), 'neonwave');
+  assert.equal(messages[0].players.find(p => p.id === 'host').skin, 'neonwave');
 });
 
 test('Naruto and Hinata remain valid in the host snapshot for late guests', () => {
@@ -1757,7 +1799,7 @@ test('each player has a separate local idle phase for every avatar without chang
     }));
     ctx.drawImage = (image) => draws.push(image.src);
     canvas.width = 900; canvas.height = 560;
-    const pairs = SKINS.map(skin => [new Character('a', 'A', skin, 100, 100), new Character('b', 'B', skin, 200, 100)]);
+    const pairs = SKINS.filter(skin => skin !== 'neonwave').map(skin => [new Character('a', 'A', skin, 100, 100), new Character('b', 'B', skin, 200, 100)]);
     pairs.forEach(([a, b]) => { a.draw(ctx, 0); b.draw(ctx, 0); a.draw(ctx, 150); b.draw(ctx, 150); });
     const [a, b] = pairs[0]; a.tx = a.x + 20; b.tx = b.x + 20; a.draw(ctx, 440); b.draw(ctx, 440);`);
   for (let i = 0; i < 6; i++) {
