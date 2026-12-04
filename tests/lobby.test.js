@@ -120,11 +120,11 @@ test('portrait orientation prompt waits until startup is finished', () => {
   assert.equal(element('app-mount').inert, true);
 });
 
-test('the selected rooms and seven characters are available', () => {
+test('the selected rooms and eight characters are available', () => {
   const {run} = loadApp();
   assert.deepEqual(fs.readdirSync('assets').sort(), ['boy-preview.png', 'emotes', 'favicon.png', 'favicon.svg', 'frames', 'girl-preview.png', 'hinata.png', 'lofi-night.png', 'lofi-sunset.png', 'mintwave.png', 'naruto.png', 'neonwave.png', 'starwave.png']);
-  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave', 'starwave', 'naruto', 'hinata', 'neonwave']);
-  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave'], ['starwave', 'Starwave'], ['naruto', 'Naruto'], ['hinata', 'Hinata'], ['neonwave', 'Neonwave']]);
+  assert.deepEqual(Array.from(run('SKINS')), ['boy', 'girl', 'mintwave', 'starwave', 'naruto', 'hinata', 'neonwave', 'emberwave']);
+  assert.deepEqual(Array.from(run('AVATARS'), a => [a.id, a.name]), [['boy', 'Nightwave'], ['girl', 'Rosewave'], ['mintwave', 'Mintwave'], ['starwave', 'Starwave'], ['naruto', 'Naruto'], ['hinata', 'Hinata'], ['neonwave', 'Neonwave'], ['emberwave', 'Emberwave']]);
   assert.equal(run('characterImages.boy.src'), 'assets/frames/boy/idle-0.png');
   assert.equal(run('characterImages.girl.src'), 'assets/frames/girl/idle-0.png');
   assert.equal(run('characterImages.mintwave.src'), 'assets/mintwave.png');
@@ -156,7 +156,7 @@ test('character images render and invalid skins fall back to Boy', () => {
   run(`Object.values(characterImages).forEach(image => { image.complete = true; image.naturalWidth = 64; image.naturalHeight = 96; });
     const recorder = { save() {}, restore() {}, scale() {}, drawImage: (...args) => calls.push(args), fillText() {} };
     SKINS.forEach(skin => drawPixelSprite(recorder, skin));`);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.equal(run('new Character("p", "P", "cat", 0, 0).skin'), 'boy');
 });
 
@@ -207,7 +207,12 @@ test('character chooser and chat controls remain functional', () => {
   assert.equal(run('selectedSkin'), 'neonwave');
   assert.equal(element('previewCanvas')['aria-label'], 'Neonwave avatar preview');
   element('nextSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'emberwave');
+  assert.equal(element('previewCanvas')['aria-label'], 'Emberwave avatar preview');
+  element('nextSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'boy');
+  element('prevSkinBtn').onclick();
+  assert.equal(run('selectedSkin'), 'emberwave');
   element('prevSkinBtn').onclick();
   assert.equal(run('selectedSkin'), 'neonwave');
   element('prevSkinBtn').onclick();
@@ -1332,7 +1337,7 @@ test('picker carousel changes selection immediately and slides both portraits be
 test('random character selects each alternative and never the current character', () => {
   const {run, element, sandbox} = loadApp();
   sandbox.Math = Object.create(Math);
-  for (const [random, expected] of [[0, 'girl'], [0.18, 'mintwave'], [0.35, 'starwave'], [0.51, 'naruto'], [0.68, 'hinata'], [0.99, 'neonwave']]) {
+  for (const [random, expected] of [[0, 'girl'], [0.15, 'mintwave'], [0.29, 'starwave'], [0.44, 'naruto'], [0.58, 'hinata'], [0.72, 'neonwave'], [0.99, 'emberwave']]) {
     run('skinIndex = 0; updatePreviewLabel();');
     sandbox.Math.random = () => random;
     element('randomSkinBtn').onclick();
@@ -1341,7 +1346,7 @@ test('random character selects each alternative and never the current character'
   }
   sandbox.Math.random = () => 0.99;
   element('randomSkinBtn').onclick();
-  assert.notEqual(run('selectedSkin'), 'neonwave');
+  assert.notEqual(run('selectedSkin'), 'emberwave');
 });
 
 test('picker respects reduced motion, including preference changes mid-transition', () => {
@@ -1583,6 +1588,66 @@ test('Neonwave follows the left walk cycle during movement, switches right and r
   assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0,1].map(i => `assets/frames/neonwave/walk-left-${i}.png`));
   assert.match(draws[70], /neonwave\/walk-right-/);
   assert.match(draws[71], /neonwave\/idle-/);
+});
+
+test('Emberwave uses the nine exact idle frames, with the first as a still picker and movement fallback', () => {
+  const {run, sandbox, element} = loadApp();
+  const hashes = [
+    '06d139579bc4206c982036fb3ddcc7e32eb45619399ed5de286845638e5a95e0',
+    '9c3a3589dd87d5f4ce7890c56de05082868e5e60e6bf4de65a12f9b4a71be333',
+    '3271084a9163aff9a1582ae2968aa60aaae2f77e7ed1a153a4c3fbc403d362bd',
+    'b2122b567554af8d8c29f5c6b430e1780295a562a6aec6484cbc3d5dddf7c5cd',
+    'f190cb8f24a99233aaf848809a0dc036e831cefe9739ec64da74e6a5addb16ff',
+    'f8f74505e74ad39e71a30d06571180c9bbc4d74031c1d7a1abd1bf7d8301b5bc',
+    'c630b1a90dba6d89fc2bc8f1255508a11b7dcd535ecff568a2c84b9c5b6552aa',
+    'a8283430e504a319a7141e70466714b582e3cc497066457398d1ce48159f492e',
+    '08f058e2fed1c30c3614856908567ffe784e7e3ef9553338d9ed419b5db2091a',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/emberwave/idle-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`emberwaveIdleFrames[${i}].src`), `assets/frames/emberwave/idle-${i}.png`);
+    assert.equal(run(`startupAssets.includes(emberwaveIdleFrames[${i}])`), true);
+  }
+  assert.equal(run('PICKER_PORTRAITS.emberwave.image === emberwaveIdleFrames[0]'), true);
+  assert.equal(run('characterImages.emberwave === emberwaveIdleFrames[0]'), true);
+  const draws = [], scales = [], previews = []; sandbox.draws = draws; sandbox.scales = scales; sandbox.previews = previews;
+  element('previewCanvas').width = element('previewCanvas').height = 192;
+  run(`emberwaveIdleFrames.forEach(image => {image.complete = true; image.naturalWidth = image.naturalHeight = 256;});
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'emberwave', {time:i * EMBERWAVE_IDLE_FRAME_MS, scale:10, facing:-1});
+    drawPixelSprite(recorder, 'emberwave', {time:0, idleTime:300, scale:10});
+    drawPixelSprite(recorder, 'emberwave', {time:300, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'emberwave', {time:300, moving:true, facing:1, scale:10});
+    emberwaveIdleFrames[2].complete = false;
+    drawPixelSprite(recorder, 'emberwave', {time:300, scale:10});
+    pCtx.drawImage = (...args) => previews.push(args);
+    menuScreen.style.display = 'block'; roomScreen.style.display = 'none';
+    skinIndex = SKINS.indexOf('emberwave'); updatePreviewLabel(); renderLoop(0); renderLoop(600);`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/emberwave/idle-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [60,2,132,252]);
+    assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[0].slice(1)));
+    assert.ok(Math.abs(draws[i][8] - 165) < 1e-9);
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/emberwave/idle-2.png');
+  for (const i of [11,12,13]) assert.equal(draws[i][0].src, 'assets/frames/emberwave/idle-0.png');
+  assert.deepEqual(scales.map(scale => Array.from(scale)), Array.from({length:14}, () => [1,1]));
+  assert.deepEqual(previews.map(draw => draw[0].src), ['assets/frames/emberwave/idle-0.png', 'assets/frames/emberwave/idle-0.png']);
+  assert.deepEqual(Array.from(previews[0].slice(1,5)), [60,2,132,252]);
+  assert.equal(element('skinLabel').textContent, 'EMBERWAVE');
+  assert.equal(element('previewCanvas')['aria-label'], 'Emberwave avatar preview');
+});
+
+test('Emberwave is preserved in multiplayer join and welcome snapshots', () => {
+  const {run, sandbox} = loadApp(); const messages = []; sandbox.messages = messages;
+  run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;
+    localPlayer = new Character('host', 'HOST', 'emberwave', 200, 100);
+    handleHostData({peer:'guest', open:true, send:m=>messages.push(m)}, {type:'join', name:'GUEST', skin:'emberwave', x:0.5});`);
+  assert.equal(run('remotePlayers.guest.skin'), 'emberwave');
+  assert.equal(messages[0].players.find(p => p.id === 'host').skin, 'emberwave');
 });
 
 test('Neonwave is preserved in join messages and welcome snapshots', () => {
@@ -1959,7 +2024,7 @@ test('Hinata does not skip left-walk frames when rendering stalls', () => {
 test('each player has a separate local idle phase for every avatar without changing walking timing', () => {
   const {run, sandbox} = loadApp(); const draws = []; sandbox.draws = draws;
   run(`nextIdlePhase = 0;
-    [boyIdleFrames, girlIdleFrames, mintwaveIdleFrames, starwaveIdleFrames, narutoIdleFrames, hinataIdleFrames, neonwaveIdleFrames,
+    [boyIdleFrames, girlIdleFrames, mintwaveIdleFrames, starwaveIdleFrames, narutoIdleFrames, hinataIdleFrames, neonwaveIdleFrames, emberwaveIdleFrames,
       boyWalkFrames].forEach(frames => frames.forEach(image => {
       image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256;
     }));
@@ -1968,15 +2033,15 @@ test('each player has a separate local idle phase for every avatar without chang
     const pairs = SKINS.map(skin => [new Character('a', 'A', skin, 100, 100), new Character('b', 'B', skin, 200, 100)]);
     pairs.forEach(([a, b]) => { a.draw(ctx, 0); b.draw(ctx, 0); a.draw(ctx, 150); b.draw(ctx, 150); });
     const [a, b] = pairs[0]; a.tx = a.x + 20; b.tx = b.x + 20; a.draw(ctx, 440); b.draw(ctx, 440);`);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 8; i++) {
     const [a, b, nextA, nextB] = draws.slice(i * 4, i * 4 + 4);
     assert.notEqual(a, b, `same idle frame for ${i}`);
     const number = src => Number(src.match(/idle-(\d+)\.png$/)[1]);
     assert.equal(number(nextA), (number(a) + 1) % 9);
     assert.equal(number(nextB), (number(b) + 1) % 9);
   }
-  assert.match(draws[28], /walk-4\.png$/);
-  assert.equal(draws[28], draws[29]); // Movement timing is unchanged.
+  assert.match(draws[32], /walk-4\.png$/);
+  assert.equal(draws[32], draws[33]); // Movement timing is unchanged.
   assert.notEqual(run('pairs[0][0].idlePhase'), run('pairs[0][1].idlePhase'));
 });
 
