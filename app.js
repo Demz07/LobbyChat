@@ -251,10 +251,15 @@ const neonwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/neonwave/idle-${index}.png`;
   return image;
 });
-// Neonwave's right walk uses the supplied side-view artwork, never mirrored.
+// Neonwave's walking directions use their own supplied artwork, never mirrored.
 const neonwaveWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/neonwave/walk-right-${index}.png`;
+  return image;
+});
+const neonwaveWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/neonwave/walk-left-${index}.png`;
   return image;
 });
 const characterImages = {
@@ -273,7 +278,7 @@ characterImages.starwave.src = "assets/starwave.png";
 // The original stills remain in the picker and serve as animation fallbacks.
 characterImages.naruto.src = "assets/naruto.png";
 characterImages.hinata.src = "assets/hinata.png";
-// Neonwave keeps the supplied still for the picker, left walk and fallback.
+// Neonwave keeps the supplied still for the picker and animation fallback.
 characterImages.neonwave.src = "assets/neonwave.png";
 // Picker portraits are separate from the in-room sprites.
 const boyPreviewImage = new Image();
@@ -358,9 +363,10 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const index = Math.floor(Math.max(0, idleTime) / NEONWAVE_IDLE_FRAME_MS) % neonwaveIdleFrames.length;
       const idle = neonwaveIdleFrames[index];
       if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
-    } else if (facing > 0) {
-      const index = Math.floor(Math.max(0, time) / NEONWAVE_WALK_FRAME_MS) % neonwaveWalkRightFrames.length;
-      const frame = neonwaveWalkRightFrames[index];
+    } else if (facing !== 0) {
+      const frames = facing < 0 ? neonwaveWalkLeftFrames : neonwaveWalkRightFrames;
+      const index = Math.floor(Math.max(0, time) / NEONWAVE_WALK_FRAME_MS) % frames.length;
+      const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
   }
@@ -409,7 +415,7 @@ function drawPixelSprite(ctx, skin, options = {}) {
     // Keep each supplied sequence consistently cropped and on the same floor.
     const [x, y, cropWidth, cropHeight] = image === characterImages.neonwave
       ? PICKER_PORTRAITS.neonwave.crop
-      : moving && facing > 0 ? [67, 4, 122, 251] : [53, 6, 155, 244];
+      : moving ? (facing < 0 ? [64, 4, 125, 249] : [67, 4, 122, 251]) : [53, 6, 155, 244];
     const height = 17 * scale;
     const width = height * cropWidth / cropHeight;
     ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
@@ -1461,7 +1467,7 @@ const startupAssets = [...new Set([
   ...starwaveIdleFrames, ...starwaveWalkFrames, ...starwaveWalkLeftFrames,
   ...narutoIdleFrames, ...narutoWalkRightFrames, ...narutoWalkLeftFrames,
   ...hinataIdleFrames, ...hinataWalkRightFrames, ...hinataWalkLeftFrames,
-  ...neonwaveIdleFrames, ...neonwaveWalkRightFrames,
+  ...neonwaveIdleFrames, ...neonwaveWalkRightFrames, ...neonwaveWalkLeftFrames,
   ...Object.values(characterImages), ...Object.values(PICKER_PORTRAITS).map(portrait => portrait.image),
   ...Object.values(roomImages),
 ])];
