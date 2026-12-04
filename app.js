@@ -152,6 +152,7 @@ const STARWAVE_WALK_FRAME_MS = 110;
 const NARUTO_WALK_FRAME_MS = 110;
 const HINATA_WALK_FRAME_MS = 110;
 const NEONWAVE_WALK_FRAME_MS = 110;
+const EMBERWAVE_WALK_FRAME_MS = 110;
 // A full nine-frame cycle lasts 990ms, matching Hinata's right walk.
 const HINATA_LEFT_WALK_FRAME_MS = 110;
 const boyIdleFrames = Array.from({ length: 9 }, (_, index) => {
@@ -270,6 +271,12 @@ const emberwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/emberwave/idle-${index}.png`;
   return image;
 });
+// Emberwave's supplied east walk is separate from his idle and picker still.
+const emberwaveWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/emberwave/walk-right-${index}.png`;
+  return image;
+});
 const characterImages = {
   boy: boyIdleFrames[0],
   girl: girlIdleFrames[0],
@@ -379,10 +386,16 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
-  } else if (skin === "emberwave" && !moving) {
-    const index = Math.floor(Math.max(0, idleTime) / EMBERWAVE_IDLE_FRAME_MS) % emberwaveIdleFrames.length;
-    const idle = emberwaveIdleFrames[index];
-    if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
+  } else if (skin === "emberwave") {
+    if (!moving) {
+      const index = Math.floor(Math.max(0, idleTime) / EMBERWAVE_IDLE_FRAME_MS) % emberwaveIdleFrames.length;
+      const idle = emberwaveIdleFrames[index];
+      if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
+    } else if (facing > 0) {
+      const index = Math.floor(Math.max(0, time) / EMBERWAVE_WALK_FRAME_MS) % emberwaveWalkRightFrames.length;
+      const frame = emberwaveWalkRightFrames[index];
+      if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
+    }
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
@@ -434,10 +447,12 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const width = height * cropWidth / cropHeight;
     ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
   } else if (skin === "emberwave") {
-    // Shared crop and floor anchor for the idle frames and first-frame fallback.
+    // Fixed crops for each sequence share the same height and floor anchor.
+    const [x, y, cropWidth, cropHeight] = moving && facing > 0 && image !== characterImages.emberwave
+      ? [63, 4, 132, 248] : [60, 2, 132, 252];
     const height = 16.5 * scale;
-    const width = height * 132 / 252;
-    ctx.drawImage(image, 60, 2, 132, 252, -width / 2, 4 * scale - height, width, height);
+    const width = height * cropWidth / cropHeight;
+    ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
   } else if (skin === "mintwave") {
     // The union of idle and both walks includes the left-facing hair.
     // Keep the original canvas center, height and common foot baseline.
@@ -1487,7 +1502,7 @@ const startupAssets = [...new Set([
   ...narutoIdleFrames, ...narutoWalkRightFrames, ...narutoWalkLeftFrames,
   ...hinataIdleFrames, ...hinataWalkRightFrames, ...hinataWalkLeftFrames,
   ...neonwaveIdleFrames, ...neonwaveWalkRightFrames, ...neonwaveWalkLeftFrames,
-  ...emberwaveIdleFrames,
+  ...emberwaveIdleFrames, ...emberwaveWalkRightFrames,
   ...Object.values(characterImages), ...Object.values(PICKER_PORTRAITS).map(portrait => portrait.image),
   ...Object.values(roomImages),
 ])];
