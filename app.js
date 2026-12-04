@@ -125,6 +125,7 @@ const AVATARS = [
   { id: "naruto", name: "Naruto" },
   { id: "hinata", name: "Hinata" },
   { id: "neonwave", name: "Neonwave" },
+  { id: "emberwave", name: "Emberwave" },
 ];
 const SKINS = AVATARS.map(avatar => avatar.id);
 const EMOTE_NAMES = ["heart", "happy", "sad", "angry"];
@@ -143,6 +144,7 @@ const STARWAVE_IDLE_FRAME_MS = 150;
 const NARUTO_IDLE_FRAME_MS = 150;
 const HINATA_IDLE_FRAME_MS = 150;
 const NEONWAVE_IDLE_FRAME_MS = 150;
+const EMBERWAVE_IDLE_FRAME_MS = 150;
 const BOY_WALK_FRAME_MS = 110;
 const GIRL_WALK_FRAME_MS = 110;
 const MINTWAVE_WALK_FRAME_MS = 110;
@@ -262,6 +264,12 @@ const neonwaveWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/neonwave/walk-left-${index}.png`;
   return image;
 });
+// The first supplied idle frame is also Emberwave's still portrait.
+const emberwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/emberwave/idle-${index}.png`;
+  return image;
+});
 const characterImages = {
   boy: boyIdleFrames[0],
   girl: girlIdleFrames[0],
@@ -270,6 +278,7 @@ const characterImages = {
   naruto: new Image(),
   hinata: new Image(),
   neonwave: new Image(),
+  emberwave: emberwaveIdleFrames[0],
 };
 // Mintwave keeps her original still for the picker and while frames load.
 characterImages.mintwave.src = "assets/mintwave.png";
@@ -293,6 +302,7 @@ const PICKER_PORTRAITS = {
   naruto: { image: characterImages.naruto, crop: [262, 13, 480, 1015] },
   hinata: { image: characterImages.hinata, crop: [542, 82, 1025, 1925] },
   neonwave: { image: characterImages.neonwave, crop: [223, 18, 612, 988] },
+  emberwave: { image: emberwaveIdleFrames[0], crop: [60, 2, 132, 252] },
 };
 
 function drawPixelSprite(ctx, skin, options = {}) {
@@ -369,12 +379,16 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
+  } else if (skin === "emberwave" && !moving) {
+    const index = Math.floor(Math.max(0, idleTime) / EMBERWAVE_IDLE_FRAME_MS) % emberwaveIdleFrames.length;
+    const idle = emberwaveIdleFrames[index];
+    if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
   // Only Nightwave mirrors the east-facing walk; the others use their own
   // left and right artwork without mirroring, including idle fallbacks.
-  const forwardStill = skin === "girl" || skin === "mintwave" || skin === "starwave" || skin === "naruto" || skin === "hinata" || skin === "neonwave";
+  const forwardStill = skin === "girl" || skin === "mintwave" || skin === "starwave" || skin === "naruto" || skin === "hinata" || skin === "neonwave" || skin === "emberwave";
   ctx.scale(moving && !forwardStill ? facing : 1, 1);
   ctx.imageSmoothingEnabled = false;
   if (skin === "boy") {
@@ -419,6 +433,11 @@ function drawPixelSprite(ctx, skin, options = {}) {
     const height = 17 * scale;
     const width = height * cropWidth / cropHeight;
     ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
+  } else if (skin === "emberwave") {
+    // Shared crop and floor anchor for the idle frames and first-frame fallback.
+    const height = 16.5 * scale;
+    const width = height * 132 / 252;
+    ctx.drawImage(image, 60, 2, 132, 252, -width / 2, 4 * scale - height, width, height);
   } else if (skin === "mintwave") {
     // The union of idle and both walks includes the left-facing hair.
     // Keep the original canvas center, height and common foot baseline.
@@ -1468,6 +1487,7 @@ const startupAssets = [...new Set([
   ...narutoIdleFrames, ...narutoWalkRightFrames, ...narutoWalkLeftFrames,
   ...hinataIdleFrames, ...hinataWalkRightFrames, ...hinataWalkLeftFrames,
   ...neonwaveIdleFrames, ...neonwaveWalkRightFrames, ...neonwaveWalkLeftFrames,
+  ...emberwaveIdleFrames,
   ...Object.values(characterImages), ...Object.values(PICKER_PORTRAITS).map(portrait => portrait.image),
   ...Object.values(roomImages),
 ])];
