@@ -1524,6 +1524,67 @@ test('Neonwave follows the right walk cycle during movement and keeps a still le
   assert.match(draws[71], /neonwave\/idle-/);
 });
 
+test('Neonwave uses the nine supplied left-walk frames in order without mirroring', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    'b2d33f282f22a42477a084787d5ff98209e1ca7c657c9a6aeb7dfc5bad03e62f',
+    'f24073f0d969a20dcda0d4afb31c475945610e0f08ad2d44dcb962f747558b36',
+    '9b7f03f4b7233c32b0156ef460fb7d4f0d2e3f4024381765783c3ab4fc2d2606',
+    'bc01f3c6043d38ecaf09898a26741737c149bf341bd053501b0da57b973f7b2b',
+    '080be621bd6d169aea466a765859f74d323598277f1464c1a0f7014d218379cb',
+    '63306cf148182ca697f520a49c42a7f93e0771695d4fb0b66e622c880d7f7873',
+    'e1d8fba53b3a77d66a96c5970b7bce86e8003b09e51ca9cb9cbda57d41612fbb',
+    '3606db536187e9c2b9aefd9e0d1580d53cac6a81d0c770239703f6a8ac5e70c4',
+    '84cdd195da12d89de146e0f3c362be48494bdd4661bf7ef7ca3575fd0ad4efb7',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/neonwave/walk-left-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`neonwaveWalkLeftFrames[${i}].src`), `assets/frames/neonwave/walk-left-${i}.png`);
+    assert.equal(run(`startupAssets.includes(neonwaveWalkLeftFrames[${i}])`), true);
+  }
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
+  run(`characterImages.neonwave.complete = true; characterImages.neonwave.naturalWidth = characterImages.neonwave.naturalHeight = 1024;
+    [neonwaveIdleFrames, neonwaveWalkRightFrames, neonwaveWalkLeftFrames].forEach(frames => frames.forEach(image => {image.complete = true; image.naturalWidth = image.naturalHeight = 256;}));
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'neonwave', {time:i * NEONWAVE_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'neonwave', {time:300, moving:false, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'neonwave', {time:330, moving:true, facing:1, scale:10});
+    neonwaveWalkLeftFrames[0].complete = false;
+    drawPixelSprite(recorder, 'neonwave', {time:0, moving:true, facing:-1, scale:10});
+    neonwaveWalkLeftFrames[0].complete = true;
+    for (const time of [0,109,110,989,990]) drawPixelSprite(recorder, 'neonwave', {time, moving:true, facing:-1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/neonwave/walk-left-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [64,4,125,249]);
+    assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[0].slice(1)));
+    assert.ok(Math.abs(draws[i][8] - 170) < 1e-9);
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/neonwave/idle-2.png');
+  assert.equal(draws[11][0].src, 'assets/frames/neonwave/walk-right-3.png');
+  assert.equal(draws[12][0].src, 'assets/neonwave.png');
+  assert.deepEqual(draws.slice(13).map(draw => draw[0].src), [0,0,1,8,0].map(i => `assets/frames/neonwave/walk-left-${i}.png`));
+  assert.deepEqual(scales.map(scale => Array.from(scale)), Array.from({length:18}, () => [1,1]));
+});
+
+test('Neonwave follows the left walk cycle during movement, switches right and returns to idle', () => {
+  const {run, sandbox} = loadApp(); const draws = []; sandbox.draws = draws;
+  run(`canvas.width = 900; canvas.height = 500;
+    characterImages.neonwave.complete = true; characterImages.neonwave.naturalWidth = characterImages.neonwave.naturalHeight = 1024;
+    [neonwaveIdleFrames, neonwaveWalkRightFrames, neonwaveWalkLeftFrames].forEach(frames => frames.forEach(image => { image.complete = true; image.naturalWidth = image.naturalHeight = 256; }));
+    ctx.drawImage = image => draws.push(image.src);
+    const player = new Character('n', 'NEONWAVE', 'neonwave', 600, 100); player.tx = 0;
+    for (let i = 0; i < 70; i++) {player.update(); player.draw(ctx, i * 16);}
+    player.tx = player.x + 40; player.update(); player.draw(ctx, 1120);
+    player.tx = player.x; player.draw(ctx, 1136);`);
+  const frames = draws.slice(0,70).filter((src, i, all) => i === 0 || src !== all[i-1]);
+  assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0,1].map(i => `assets/frames/neonwave/walk-left-${i}.png`));
+  assert.match(draws[70], /neonwave\/walk-right-/);
+  assert.match(draws[71], /neonwave\/idle-/);
+});
+
 test('Neonwave is preserved in join messages and welcome snapshots', () => {
   const {run, sandbox} = loadApp(); const messages = []; sandbox.messages = messages;
   run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;
