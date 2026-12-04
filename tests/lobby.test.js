@@ -1391,7 +1391,7 @@ test('Naruto and Hinata keep the supplied stills for picker and room, with a com
   }
 });
 
-test('Neonwave uses the still in the picker and while moving, or when idle frames are unavailable', () => {
+test('Neonwave uses the still in the picker and as a movement and idle fallback', () => {
   const {run, sandbox, element} = loadApp();
   const png = fs.readFileSync('assets/neonwave.png');
   assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), 'ef8de83c143036b40b66f60b9b741a432fa0a7c9a3f72407391bac9a95568eff');
@@ -1460,6 +1460,68 @@ test('Neonwave uses the nine exact idle frames in order with a fixed crop and ba
   assert.equal(draws[12][0].src, 'assets/neonwave.png');
   assert.ok(Math.abs(draws[11][6] + draws[11][8] - 40) < 1e-9);
   assert.deepEqual(scales.map(scale => Array.from(scale)), Array.from({length:13}, () => [1,1]));
+});
+
+test('Neonwave uses the nine supplied right-walk frames in order without mirroring', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    'f1b88bd3373b6348d241c6e3177cb18b3fa5b1b52d152ee9cd5a8d2acf5b967a',
+    '9968b20a4210aca0913a50b2a55ab54eed3f767c4a0a282de902fb51e8dd97d9',
+    'df8c0651efd63ec4bb54d6cc6074e12dd9e66718f1aa48e285675531df61f304',
+    'aa712b12fa4a2fdfd83aa10171566887e6b5c9fdfe3468e49429aabbee113f42',
+    'c8e32607d560d6c22919f731e621af2fd50e811f8fb196923a09122f1b5d1b80',
+    'a60b9b4c447d456de2ee59c40947c426ff586091d0c6c8e81a188af79763935c',
+    '860fd31ea3f9de228ce5d8f611127ad0dc0668b1c04b43f74211bc84ed43b2de',
+    '864daf0d9f9dbb59e2d9a3f260eff465309d90e99b117d94b3ef73eaa001579b',
+    'b8638bfdfbb9517f2af122afa23b63cb4f967f76a435f765932b3ccdee9bff04',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/neonwave/walk-right-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`neonwaveWalkRightFrames[${i}].src`), `assets/frames/neonwave/walk-right-${i}.png`);
+    assert.equal(run(`startupAssets.includes(neonwaveWalkRightFrames[${i}])`), true);
+  }
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
+  run(`characterImages.neonwave.complete = true; characterImages.neonwave.naturalWidth = characterImages.neonwave.naturalHeight = 1024;
+    neonwaveIdleFrames.forEach(image => {image.complete = true; image.naturalWidth = image.naturalHeight = 256;});
+    neonwaveWalkRightFrames.forEach(image => {image.complete = true; image.naturalWidth = image.naturalHeight = 256;});
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'neonwave', {time:i * NEONWAVE_WALK_FRAME_MS, moving:true, facing:1, scale:10});
+    drawPixelSprite(recorder, 'neonwave', {time:300, moving:false, facing:1, scale:10});
+    drawPixelSprite(recorder, 'neonwave', {time:300, moving:true, facing:-1, scale:10});
+    neonwaveWalkRightFrames[0].complete = false;
+    drawPixelSprite(recorder, 'neonwave', {time:0, moving:true, facing:1, scale:10});
+    neonwaveWalkRightFrames[0].complete = true;
+    for (const time of [0,109,110,989,990]) drawPixelSprite(recorder, 'neonwave', {time, moving:true, facing:1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/neonwave/walk-right-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [67,4,122,251]);
+    assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[0].slice(1)));
+    assert.ok(Math.abs(draws[i][8] - 170) < 1e-9);
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/neonwave/idle-2.png');
+  assert.equal(draws[11][0].src, 'assets/neonwave.png');
+  assert.equal(draws[12][0].src, 'assets/neonwave.png');
+  assert.deepEqual(draws.slice(13).map(draw => draw[0].src), [0,0,1,8,0].map(i => `assets/frames/neonwave/walk-right-${i}.png`));
+  assert.deepEqual(scales.map(scale => Array.from(scale)), Array.from({length:18}, () => [1,1]));
+});
+
+test('Neonwave follows the right walk cycle during movement and keeps a still left fallback', () => {
+  const {run, sandbox} = loadApp(); const draws = []; sandbox.draws = draws;
+  run(`canvas.width = 900; canvas.height = 500;
+    characterImages.neonwave.complete = true; characterImages.neonwave.naturalWidth = characterImages.neonwave.naturalHeight = 1024;
+    [neonwaveIdleFrames, neonwaveWalkRightFrames].forEach(frames => frames.forEach(image => { image.complete = true; image.naturalWidth = image.naturalHeight = 256; }));
+    ctx.drawImage = image => draws.push(image.src);
+    const player = new Character('n', 'NEONWAVE', 'neonwave', 50, 100); player.tx = 500;
+    for (let i = 0; i < 70; i++) {player.update(); player.draw(ctx, i * 16);}
+    player.tx = player.x - 40; player.update(); player.draw(ctx, 1120);
+    player.tx = player.x; player.draw(ctx, 1136);`);
+  const frames = draws.slice(0,70).filter((src, i, all) => i === 0 || src !== all[i-1]);
+  assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0,1].map(i => `assets/frames/neonwave/walk-right-${i}.png`));
+  assert.equal(draws[70], 'assets/neonwave.png');
+  assert.match(draws[71], /neonwave\/idle-/);
 });
 
 test('Neonwave is preserved in join messages and welcome snapshots', () => {
