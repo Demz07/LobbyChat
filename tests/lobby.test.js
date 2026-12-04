@@ -1700,6 +1700,65 @@ test('Emberwave follows the east cycle during movement and retains the still fal
   assert.match(draws[71], /emberwave\/idle-/);
 });
 
+test('Emberwave uses the nine exact west-walk frames in order without mirroring', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    'c581ba43d10f9901732bd6787f0113f44a9017d9e1b788ec825eb73e37aeb607',
+    'aabc8723a93c8c4b7aad65cedb4d1e96cc2b2e45caa382f510663acc2ec894a1',
+    '4bae5028697eceea85d01b05fd834e2f32d3c5cbcf203c63cd65086ea1d77092',
+    'ca63209be827c295ebf3e7fd17700cef165581b484cfb993b615d4698205f545',
+    '14a60c9703c2aed14ef3aa763a2f4a3e38dda8ba6c35dd1b6fceac7db111101e',
+    'dc8051eca7195d96407f1819fc8f931f6bf41ec7dd69eaaa65102866b279a66b',
+    '6d0f1329dab6f5c9a5390fcd94751592efd5061f1b6b8334939fa53ac41b96c0',
+    '3f50bf1652f2ec8cfe59ed45ff2bdb410bcabf2f5c30d88c80e5898f104f4145',
+    'c325122786f865a9c54cf34bf8f224f869b158d4d19bb81c7c2735923b49455d',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/emberwave/walk-left-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`emberwaveWalkLeftFrames[${i}].src`), `assets/frames/emberwave/walk-left-${i}.png`);
+    assert.equal(run(`startupAssets.includes(emberwaveWalkLeftFrames[${i}])`), true);
+  }
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
+  run(` [emberwaveIdleFrames, emberwaveWalkRightFrames, emberwaveWalkLeftFrames].forEach(frames => frames.forEach(image => {image.complete = true; image.naturalWidth = image.naturalHeight = 256;}));
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'emberwave', {time:i * EMBERWAVE_WALK_FRAME_MS, moving:true, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'emberwave', {time:300, moving:false, facing:-1, scale:10});
+    drawPixelSprite(recorder, 'emberwave', {time:330, moving:true, facing:1, scale:10});
+    emberwaveWalkLeftFrames[0].complete = false;
+    drawPixelSprite(recorder, 'emberwave', {time:0, moving:true, facing:-1, scale:10});
+    emberwaveWalkLeftFrames[0].complete = true;
+    for (const time of [0,109,110,989,990]) drawPixelSprite(recorder, 'emberwave', {time, moving:true, facing:-1, scale:10});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/emberwave/walk-left-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1,5)), [67,2,128,251]);
+    assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[0].slice(1)));
+    assert.ok(Math.abs(draws[i][8] - 165) < 1e-9);
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/emberwave/idle-2.png');
+  assert.equal(draws[11][0].src, 'assets/frames/emberwave/walk-right-3.png');
+  assert.equal(draws[12][0].src, 'assets/frames/emberwave/idle-0.png');
+  assert.deepEqual(draws.slice(13).map(draw => draw[0].src), [0,0,1,8,0].map(i => `assets/frames/emberwave/walk-left-${i}.png`));
+  assert.deepEqual(scales.map(scale => Array.from(scale)), Array.from({length:18}, () => [1,1]));
+});
+
+test('Emberwave follows the west walk cycle, switches east and returns to idle', () => {
+  const {run, sandbox} = loadApp(); const draws = []; sandbox.draws = draws;
+  run(`canvas.width = 900; canvas.height = 500;
+    [emberwaveIdleFrames, emberwaveWalkRightFrames, emberwaveWalkLeftFrames].forEach(frames => frames.forEach(image => {image.complete = true; image.naturalWidth = image.naturalHeight = 256;}));
+    ctx.drawImage = image => draws.push(image.src);
+    const player = new Character('e', 'EMBERWAVE', 'emberwave', 600, 100); player.tx = 0;
+    for (let i = 0; i < 70; i++) {player.update(); player.draw(ctx, i * 16);}
+    player.tx = player.x + 40; player.update(); player.draw(ctx, 1120);
+    player.tx = player.x; player.draw(ctx, 1136);`);
+  const frames = draws.slice(0,70).filter((src, i, all) => i === 0 || src !== all[i-1]);
+  assert.deepEqual(frames, [0,1,2,3,4,5,6,7,8,0,1].map(i => `assets/frames/emberwave/walk-left-${i}.png`));
+  assert.match(draws[70], /emberwave\/walk-right-/);
+  assert.match(draws[71], /emberwave\/idle-/);
+});
+
 test('Emberwave is preserved in multiplayer join and welcome snapshots', () => {
   const {run, sandbox} = loadApp(); const messages = []; sandbox.messages = messages;
   run(`isHost = true; roomMode = 'group'; myId = 'host'; canvas.width = 400; canvas.height = 220;

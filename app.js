@@ -271,10 +271,15 @@ const emberwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/emberwave/idle-${index}.png`;
   return image;
 });
-// Emberwave's supplied east walk is separate from his idle and picker still.
+// Emberwave uses separately supplied walking directions without mirroring.
 const emberwaveWalkRightFrames = Array.from({ length: 9 }, (_, index) => {
   const image = new Image();
   image.src = `assets/frames/emberwave/walk-right-${index}.png`;
+  return image;
+});
+const emberwaveWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/emberwave/walk-left-${index}.png`;
   return image;
 });
 const characterImages = {
@@ -391,9 +396,10 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const index = Math.floor(Math.max(0, idleTime) / EMBERWAVE_IDLE_FRAME_MS) % emberwaveIdleFrames.length;
       const idle = emberwaveIdleFrames[index];
       if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
-    } else if (facing > 0) {
-      const index = Math.floor(Math.max(0, time) / EMBERWAVE_WALK_FRAME_MS) % emberwaveWalkRightFrames.length;
-      const frame = emberwaveWalkRightFrames[index];
+    } else if (facing !== 0) {
+      const frames = facing < 0 ? emberwaveWalkLeftFrames : emberwaveWalkRightFrames;
+      const index = Math.floor(Math.max(0, time) / EMBERWAVE_WALK_FRAME_MS) % frames.length;
+      const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
   }
@@ -448,8 +454,8 @@ function drawPixelSprite(ctx, skin, options = {}) {
     ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
   } else if (skin === "emberwave") {
     // Fixed crops for each sequence share the same height and floor anchor.
-    const [x, y, cropWidth, cropHeight] = moving && facing > 0 && image !== characterImages.emberwave
-      ? [63, 4, 132, 248] : [60, 2, 132, 252];
+    const [x, y, cropWidth, cropHeight] = moving && image !== characterImages.emberwave
+      ? (facing < 0 ? [67, 2, 128, 251] : [63, 4, 132, 248]) : [60, 2, 132, 252];
     const height = 16.5 * scale;
     const width = height * cropWidth / cropHeight;
     ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
@@ -1502,7 +1508,7 @@ const startupAssets = [...new Set([
   ...narutoIdleFrames, ...narutoWalkRightFrames, ...narutoWalkLeftFrames,
   ...hinataIdleFrames, ...hinataWalkRightFrames, ...hinataWalkLeftFrames,
   ...neonwaveIdleFrames, ...neonwaveWalkRightFrames, ...neonwaveWalkLeftFrames,
-  ...emberwaveIdleFrames, ...emberwaveWalkRightFrames,
+  ...emberwaveIdleFrames, ...emberwaveWalkRightFrames, ...emberwaveWalkLeftFrames,
   ...Object.values(characterImages), ...Object.values(PICKER_PORTRAITS).map(portrait => portrait.image),
   ...Object.values(roomImages),
 ])];
