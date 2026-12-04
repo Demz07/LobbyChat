@@ -1391,7 +1391,7 @@ test('Naruto and Hinata keep the supplied stills for picker and room, with a com
   }
 });
 
-test('Neonwave uses the same still in the picker, idle, and both movement directions', () => {
+test('Neonwave uses the still in the picker and while moving, or when idle frames are unavailable', () => {
   const {run, sandbox, element} = loadApp();
   const png = fs.readFileSync('assets/neonwave.png');
   assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), 'ef8de83c143036b40b66f60b9b741a432fa0a7c9a3f72407391bac9a95568eff');
@@ -1417,6 +1417,49 @@ test('Neonwave uses the same still in the picker, idle, and both movement direct
   assert.equal(element('skinLabel').textContent, 'NEONWAVE');
   assert.equal(element('previewCanvas')['aria-label'], 'Neonwave avatar preview');
   assert.ok(run('startupAssets.includes(characterImages.neonwave)'));
+});
+
+test('Neonwave uses the nine exact idle frames in order with a fixed crop and baseline', () => {
+  const {run, sandbox} = loadApp();
+  const hashes = [
+    'c33eaffbf65fc885740a7101dffd1b7f108d48748f44c933981e5f5dad576dd7',
+    '7436fadd0139ca93cbe3f89ab506401f632db57921f20217a731155c6ae87102',
+    '96ecf54aba3d0818b859ac47dbfde5d8b23534f2fdd5e1d6b860dc36330a18d1',
+    'b32c92def9916e4e7a5927c7d7ddfe5e2dec04f99d83d2623e93463c338e11b0',
+    'a57db234d9e4bf6e9f8864a5ca66a29a1a8578f3741c0f6d6243cf06cd04ed67',
+    'c74c1837a22e415c168f435285d000d751199f85a9a75e765c7ab6092f848982',
+    '644275fbfb687a3652a661c3b555a48f44a425a9c90f0d47d87c6df9de93c850',
+    'a4867bec4a29da9f4efec99e407d2f83f8dbbf00b9b58f4919a81e1bb9de3b1f',
+    '7b5bbd1822720b154f37c7d4e19ed3bcd0cb01703873dbce1f11a52dc5e2bc65',
+  ];
+  for (let i = 0; i < 9; i++) {
+    const png = fs.readFileSync(`assets/frames/neonwave/idle-${i}.png`);
+    assert.equal(require('node:crypto').createHash('sha256').update(png).digest('hex'), hashes[i]);
+    assert.equal(png.readUInt32BE(16), 256); assert.equal(png.readUInt32BE(20), 256); assert.equal(png[25], 6);
+    assert.equal(run(`neonwaveIdleFrames[${i}].src`), `assets/frames/neonwave/idle-${i}.png`);
+    assert.equal(run(`startupAssets.includes(neonwaveIdleFrames[${i}])`), true);
+  }
+  const draws = [], scales = []; sandbox.draws = draws; sandbox.scales = scales;
+  run(`characterImages.neonwave.complete = true; characterImages.neonwave.naturalWidth = characterImages.neonwave.naturalHeight = 1024;
+    neonwaveIdleFrames.forEach(image => { image.complete = true; image.naturalWidth = image.naturalHeight = 256; });
+    const recorder = {save() {}, restore() {}, scale: (...args) => scales.push(args), drawImage: (...args) => draws.push(args)};
+    for (let i = 0; i < 10; i++) drawPixelSprite(recorder, 'neonwave', {time:i * NEONWAVE_IDLE_FRAME_MS, scale:10, facing:-1});
+    drawPixelSprite(recorder, 'neonwave', {time:0, idleTime:300, scale:10});
+    neonwaveIdleFrames[0].complete = false;
+    drawPixelSprite(recorder, 'neonwave', {time:0, scale:10});
+    drawPixelSprite(recorder, 'neonwave', {time:0, scale:10, moving:true, facing:-1});`);
+  for (let i = 0; i < 10; i++) {
+    assert.equal(draws[i][0].src, `assets/frames/neonwave/idle-${i % 9}.png`);
+    assert.deepEqual(Array.from(draws[i].slice(1, 5)), [53,6,155,244]);
+    assert.deepEqual(Array.from(draws[i].slice(1)), Array.from(draws[0].slice(1)));
+    assert.ok(Math.abs(draws[i][8] - 170) < 1e-9);
+    assert.ok(Math.abs(draws[i][6] + draws[i][8] - 40) < 1e-9);
+  }
+  assert.equal(draws[10][0].src, 'assets/frames/neonwave/idle-2.png');
+  assert.equal(draws[11][0].src, 'assets/neonwave.png');
+  assert.equal(draws[12][0].src, 'assets/neonwave.png');
+  assert.ok(Math.abs(draws[11][6] + draws[11][8] - 40) < 1e-9);
+  assert.deepEqual(scales.map(scale => Array.from(scale)), Array.from({length:13}, () => [1,1]));
 });
 
 test('Neonwave is preserved in join messages and welcome snapshots', () => {
@@ -1793,24 +1836,24 @@ test('Hinata does not skip left-walk frames when rendering stalls', () => {
 test('each player has a separate local idle phase for every avatar without changing walking timing', () => {
   const {run, sandbox} = loadApp(); const draws = []; sandbox.draws = draws;
   run(`nextIdlePhase = 0;
-    [boyIdleFrames, girlIdleFrames, mintwaveIdleFrames, starwaveIdleFrames, narutoIdleFrames, hinataIdleFrames,
+    [boyIdleFrames, girlIdleFrames, mintwaveIdleFrames, starwaveIdleFrames, narutoIdleFrames, hinataIdleFrames, neonwaveIdleFrames,
       boyWalkFrames].forEach(frames => frames.forEach(image => {
       image.complete = true; image.naturalWidth = 256; image.naturalHeight = 256;
     }));
     ctx.drawImage = (image) => draws.push(image.src);
     canvas.width = 900; canvas.height = 560;
-    const pairs = SKINS.filter(skin => skin !== 'neonwave').map(skin => [new Character('a', 'A', skin, 100, 100), new Character('b', 'B', skin, 200, 100)]);
+    const pairs = SKINS.map(skin => [new Character('a', 'A', skin, 100, 100), new Character('b', 'B', skin, 200, 100)]);
     pairs.forEach(([a, b]) => { a.draw(ctx, 0); b.draw(ctx, 0); a.draw(ctx, 150); b.draw(ctx, 150); });
     const [a, b] = pairs[0]; a.tx = a.x + 20; b.tx = b.x + 20; a.draw(ctx, 440); b.draw(ctx, 440);`);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     const [a, b, nextA, nextB] = draws.slice(i * 4, i * 4 + 4);
     assert.notEqual(a, b, `same idle frame for ${i}`);
     const number = src => Number(src.match(/idle-(\d+)\.png$/)[1]);
     assert.equal(number(nextA), (number(a) + 1) % 9);
     assert.equal(number(nextB), (number(b) + 1) % 9);
   }
-  assert.match(draws[24], /walk-4\.png$/);
-  assert.equal(draws[24], draws[25]); // Movement timing is unchanged.
+  assert.match(draws[28], /walk-4\.png$/);
+  assert.equal(draws[28], draws[29]); // Movement timing is unchanged.
   assert.notEqual(run('pairs[0][0].idlePhase'), run('pairs[0][1].idlePhase'));
 });
 

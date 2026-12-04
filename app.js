@@ -142,6 +142,7 @@ const MINTWAVE_IDLE_FRAME_MS = 150;
 const STARWAVE_IDLE_FRAME_MS = 150;
 const NARUTO_IDLE_FRAME_MS = 150;
 const HINATA_IDLE_FRAME_MS = 150;
+const NEONWAVE_IDLE_FRAME_MS = 150;
 const BOY_WALK_FRAME_MS = 110;
 const GIRL_WALK_FRAME_MS = 110;
 const MINTWAVE_WALK_FRAME_MS = 110;
@@ -243,6 +244,12 @@ const hinataWalkLeftFrames = Array.from({ length: 9 }, (_, index) => {
   image.src = `assets/frames/hinata/walk-left-png-${index}.png`;
   return image;
 });
+// Supplied idle frames share a fixed crop and remain separate from the picker still.
+const neonwaveIdleFrames = Array.from({ length: 9 }, (_, index) => {
+  const image = new Image();
+  image.src = `assets/frames/neonwave/idle-${index}.png`;
+  return image;
+});
 const characterImages = {
   boy: boyIdleFrames[0],
   girl: girlIdleFrames[0],
@@ -259,7 +266,7 @@ characterImages.starwave.src = "assets/starwave.png";
 // The original stills remain in the picker and serve as animation fallbacks.
 characterImages.naruto.src = "assets/naruto.png";
 characterImages.hinata.src = "assets/hinata.png";
-// Neonwave uses the supplied still until dedicated animation frames arrive.
+// Neonwave keeps the supplied still for the picker, walking and fallback.
 characterImages.neonwave.src = "assets/neonwave.png";
 // Picker portraits are separate from the in-room sprites.
 const boyPreviewImage = new Image();
@@ -339,6 +346,10 @@ function drawPixelSprite(ctx, skin, options = {}) {
       const frame = frames[index];
       if (frame.complete && frame.naturalWidth && frame.naturalHeight) image = frame;
     }
+  } else if (skin === "neonwave" && !moving) {
+    const index = Math.floor(Math.max(0, idleTime) / NEONWAVE_IDLE_FRAME_MS) % neonwaveIdleFrames.length;
+    const idle = neonwaveIdleFrames[index];
+    if (idle.complete && idle.naturalWidth && idle.naturalHeight) image = idle;
   }
   if (!image || !image.complete || !image.naturalWidth || !image.naturalHeight) return;
   ctx.save();
@@ -382,8 +393,9 @@ function drawPixelSprite(ctx, skin, options = {}) {
       ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
     }
   } else if (skin === "neonwave") {
-    // Keep the still front-facing during movement until animations are supplied.
-    const [x, y, cropWidth, cropHeight] = PICKER_PORTRAITS.neonwave.crop;
+    // All nine idle frames use the same crop; the portrait is the walk/fallback.
+    const [x, y, cropWidth, cropHeight] = image === characterImages.neonwave
+      ? PICKER_PORTRAITS.neonwave.crop : [53, 6, 155, 244];
     const height = 17 * scale;
     const width = height * cropWidth / cropHeight;
     ctx.drawImage(image, x, y, cropWidth, cropHeight, -width / 2, 4 * scale - height, width, height);
@@ -1435,6 +1447,7 @@ const startupAssets = [...new Set([
   ...starwaveIdleFrames, ...starwaveWalkFrames, ...starwaveWalkLeftFrames,
   ...narutoIdleFrames, ...narutoWalkRightFrames, ...narutoWalkLeftFrames,
   ...hinataIdleFrames, ...hinataWalkRightFrames, ...hinataWalkLeftFrames,
+  ...neonwaveIdleFrames,
   ...Object.values(characterImages), ...Object.values(PICKER_PORTRAITS).map(portrait => portrait.image),
   ...Object.values(roomImages),
 ])];
